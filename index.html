@@ -1,229 +1,1150 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#14302B">
-<title>邊走邊吃・美食地圖</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
-<style>
-:root{--ink:#14302B;--paper:#EEF3F0;--card:#fff;--line:#D3DED9;--accent:#F2552C;--on:#1E8E5A;--muted:#5E736D;--star:#E8A317}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{font-family:"Noto Sans TC",system-ui,sans-serif;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-button,input{font:inherit;color:inherit}
-button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-header{background:var(--ink);color:#fff;padding:12px 14px 12px;display:flex;flex-direction:column;gap:10px}
-.top{display:flex;align-items:center;justify-content:space-between}
-h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.02em}
-.ghost{background:none;border:1px solid #ffffff55;color:#fff;border-radius:999px;padding:4px 12px;font-size:13px}
-.searchbar{display:flex;gap:8px}
-.searchbar input{flex:1;min-width:0;border:0;border-radius:10px;padding:11px 12px;font-size:16px;background:#fff}
-.go{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:0 18px;font-weight:700}
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
-.chip{flex:none;background:#ffffff1f;color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:14px}
-.chip.active{background:#fff;color:var(--ink);font-weight:700}
-.opts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.seg{display:flex;background:#ffffff1f;border-radius:10px;padding:3px}
-.seg button{background:none;border:0;color:#fff;padding:5px 14px;border-radius:8px;font-size:14px}
-.seg button.active{background:#fff;color:var(--ink);font-weight:700}
-.opts label{font-size:14px;display:flex;align-items:center;gap:6px}
-.opts select{background:#ffffff1f;color:#fff;border:0;border-radius:8px;padding:6px 8px;font-size:14px}
-.opts select option{color:#000}
-#map{flex:none;height:36vh;background:#cfd9d4}
-#note{font-size:13px;padding:8px 14px;background:#FFF1C9;display:none}
-#list{flex:1;overflow-y:auto;padding:10px 12px 24px;display:flex;flex-direction:column;gap:8px}
-.empty{text-align:center;color:var(--muted);padding:32px 12px;line-height:1.7}
-.item{background:var(--card);border:2px solid transparent;border-radius:12px;padding:12px;display:flex;gap:10px;justify-content:space-between;align-items:center;cursor:pointer}
-.item.sel{border-color:var(--accent)}
-.name{font-weight:700;font-size:16px;margin-bottom:6px;overflow-wrap:anywhere}
-.meta{display:flex;align-items:center;gap:10px;font-size:14px;flex-wrap:wrap}
-.badge{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px}
-.badge.on{background:#DDF3E8;color:var(--on)}
-.badge.off{background:#E6EAE8;color:#4B5C57}
-.badge.na{background:#EFE9D5;color:#7A6A2E}
-.rate{font-weight:700}.rate b{color:var(--star)}
-.cnt,.dist{color:var(--muted)}
-.nav{flex:none;text-decoration:none;background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:700}
-.pin{width:14px;height:14px;border-radius:50%;background:var(--ink);border:3px solid #fff;box-shadow:0 0 0 1px var(--ink)}
-.pin.sel{background:var(--accent);width:20px;height:20px}
-.me{width:16px;height:16px;border-radius:50%;background:#2F6FED;border:3px solid #fff;box-shadow:0 0 0 2px #2F6FED55}
-#setup{position:fixed;inset:0;background:var(--paper);overflow-y:auto;padding:24px 18px calc(32px + env(safe-area-inset-bottom,0px));display:none;z-index:9}
-#setup .box{max-width:480px;margin:0 auto}
-#setup h2{font-size:24px;margin:8px 0 12px}
-#setup p,#setup li{line-height:1.7;font-size:15px}
-#setup input{width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;font-size:16px;margin:8px 0}
-#setup .go{padding:12px 20px;margin-right:8px}
-#err{color:#B3261E;font-weight:700;min-height:1.4em}
-</style>
-</head>
-<body>
-<header>
-  <div class="top"><h1>邊走邊吃</h1><button class="ghost" id="btnSet">設定金鑰</button></div>
-  <div class="searchbar"><input id="q" type="search" placeholder="想吃什麼？例如：韓式、拉麵、咖哩" enterkeyhint="search"><button class="go" id="btnGo">搜尋</button></div>
-  <div class="chips" id="chips"></div>
-  <div class="opts">
-    <div class="seg" id="seg" role="group" aria-label="搜尋範圍"></div>
-    <label><input type="checkbox" id="onlyOpen">只看營業中</label>
-    <select id="sort" aria-label="排序"><option value="distance">距離近到遠</option><option value="rating">評價高到低</option></select>
-  </div>
-</header>
-<div id="note"></div>
-<div id="map"></div>
-<div id="list"><div class="empty">正在準備地圖…</div></div>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>避雷美食地圖 — 隨身美食搜尋器</title>
 
-<section id="setup"><div class="box">
-  <h2>第一次使用：貼上你的 Google Maps 金鑰</h2>
-  <p>這個工具使用<b>你自己的</b> Google Maps API 金鑰。金鑰只會存在這支手機的瀏覽器裡，不會傳給任何人。</p>
-  <ol>
-    <li>用電腦開啟 console.cloud.google.com 並登入</li>
-    <li>建立專案並綁定帳單</li>
-    <li>啟用 <b>Maps JavaScript API</b> 和 <b>Places API (New)</b></li>
-    <li>到「憑證」建立 API 金鑰，貼在下方</li>
-  </ol>
-  <input id="keyIn" type="password" placeholder="AIza 開頭的金鑰" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <div id="err"></div>
-  <button class="go" id="btnSave">儲存並開始</button><button class="ghost" id="btnClear" style="color:var(--ink);border-color:var(--ink)">清除金鑰</button>
-</div></section>
+  <!-- iOS Safari PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="避雷美食地圖" />
+  <meta name="theme-color" content="#EA580C" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" href="" />
+  <link id="manifest-link" rel="manifest" href="" />
 
-<script>
-const KEY_NAME='foodmap_key';
-const TAGS=['全部','韓式','燒肉','壽司','日式','義大利麵','火鍋','咖啡'];
-const FIELDS=['displayName','location','rating','userRatingCount','regularOpeningHours','utcOffsetMinutes','businessStatus','googleMapsURI'];
-const $=s=>document.querySelector(s);
-let map,me=null,radiusKm=1,query='',lib={},circle,meMarker,markers=[],rows=[],selId=null,started=false;
+  <!-- Tailwind CSS & Fonts -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-function getKey(){try{return localStorage.getItem(KEY_NAME)||''}catch(e){return ''}}
-function setKey(v){try{v?localStorage.setItem(KEY_NAME,v):localStorage.removeItem(KEY_NAME)}catch(e){}}
-function showSetup(msg){$('#err').textContent=msg||'';$('#keyIn').value=getKey();$('#setup').style.display='block'}
-function note(t){const n=$('#note');n.textContent=t||'';n.style.display=t?'block':'none'}
+  <!-- Leaflet Map (Keyless Free Map Layer) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-// ---- UI 初始化 ----
-TAGS.forEach(t=>{const b=document.createElement('button');b.className='chip'+(t==='全部'?' active':'');b.textContent=t;
-  b.onclick=()=>{query=t==='全部'?'':t;$('#q').value=query;syncChips();run()};$('#chips').appendChild(b)});
-function syncChips(){document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active',(c.textContent==='全部'&&!query)||c.textContent===query))}
-[1,3,5].forEach(k=>{const b=document.createElement('button');b.textContent=k+' 公里';b.className=k===1?'active':'';b.dataset.k=k;
-  b.onclick=()=>{radiusKm=k;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('active',+x.dataset.k===k));run()};$('#seg').appendChild(b)});
-$('#btnGo').onclick=()=>{query=$('#q').value.trim();syncChips();run()};
-$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')$('#btnGo').click()});
-$('#onlyOpen').onchange=render;$('#sort').onchange=render;
-$('#btnSet').onclick=()=>showSetup();
-$('#btnClear').onclick=()=>{setKey('');$('#keyIn').value='';$('#err').textContent='已清除金鑰'};
-$('#btnSave').onclick=()=>{const k=$('#keyIn').value.replace(/\s+/g,'');if(!k){$('#err').textContent='請先貼上金鑰';return}
-  if(!/^AIza[0-9A-Za-z_-]{35}$/.test(k)){$('#err').textContent='金鑰格式看起來不對（應為 AIza 開頭、共 39 字元）。請重新完整複製。';return}
-  const changed=k!==getKey();setKey(k);if(started&&changed){location.reload();return}$('#setup').style.display='none';start()};
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 
-// ---- 載入 Google Maps ----
-function loadMaps(key){return new Promise((ok,fail)=>{
-  window.gm_authFailure=()=>{started=false;showSetup('金鑰無法使用：請確認已啟用兩個 API、已綁定帳單，且金鑰限制沒有擋掉這個網址。')};
-  const s=document.createElement('script');
-  s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&language=zh-TW&region=TW';
-  window.__gmReady=ok;
-  s.src+='&callback=__gmReady';
-  s.onerror=async()=>{
-    let d='無法載入 Google 地圖程式。（金鑰長度 '+key.length+' 字元，一般是 39）';
-    try{await fetch('https://maps.googleapis.com/maps/api/js?key=x',{mode:'no-cors'});d+=' 網路可以連到 Google，請檢查金鑰是否完整複製，或關閉瀏覽器擴充功能後再試。'}
-    catch(err){d+=' 連不到 maps.googleapis.com，可能被網路、VPN 或廣告攔截擋住。'}
-    fail(new Error(d))};
-  document.head.appendChild(s)})}
-
-async function start(){
-  const key=getKey();if(!key){showSetup();return}
-  try{
-    $('#list').innerHTML='<div class="empty">正在載入地圖…</div>';
-    await loadMaps(key);
-    lib.maps=await google.maps.importLibrary('maps');
-    lib.places=await google.maps.importLibrary('places');
-    lib.marker=await google.maps.importLibrary('marker');
-    started=true;
-    map=new lib.maps.Map($('#map'),{center:{lat:25.0478,lng:121.517},zoom:15,mapId:'DEMO_MAP_ID',disableDefaultUI:true,zoomControl:true,gestureHandling:'greedy'});
-    locate();
-  }catch(e){showSetup(e.message||'載入失敗')}
-}
-
-function locate(){
-  $('#list').innerHTML='<div class="empty">正在取得你的位置…<br>若跳出詢問，請選「允許」</div>';
-  if(!navigator.geolocation){fallback('這個瀏覽器不支援定位');return}
-  navigator.geolocation.getCurrentPosition(p=>{me={lat:p.coords.latitude,lng:p.coords.longitude};note('');run()},
-    ()=>fallback('無法取得定位，請到瀏覽器設定允許位置權限。目前先以台北車站為中心。'),
-    {enableHighAccuracy:true,timeout:12000,maximumAge:30000});
-}
-function fallback(msg){me={lat:25.0478,lng:121.517};note(msg);run()}
-
-// ---- 搜尋 ----
-function dist(a,b){const R=6371000,r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lng-a.lng)*r;
-  const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
-async function status(p){
-  if(p.businessStatus==='CLOSED_TEMPORARILY')return['暫停營業','off'];
-  if(!p.regularOpeningHours)return['未提供營業時間','na'];
-  try{const o=await p.isOpen();if(o===true)return['營業中','on'];if(o===false)return['已打烊','off']}catch(e){}
-  return['未提供營業時間','na'];
-}
-async function run(){
-  if(!me||!started)return;
-  const radius=radiusKm*1000;selId=null;
-  $('#list').innerHTML='<div class="empty">搜尋中…</div>';
-  if(circle)circle.setMap(null);
-  circle=new google.maps.Circle({map,center:me,radius,strokeColor:'#F2552C',strokeOpacity:.8,strokeWeight:2,fillColor:'#F2552C',fillOpacity:.06,clickable:false});
-  map.fitBounds(circle.getBounds());
-  if(meMarker)meMarker.map=null;
-  const d=document.createElement('div');d.className='me';
-  meMarker=new lib.marker.AdvancedMarkerElement({map,position:me,content:d,title:'你的位置'});
-  try{
-    const {Place}=lib.places;let res;
-    if(query)({places:res}=await Place.searchByText({textQuery:query,fields:FIELDS,includedType:'restaurant',locationBias:{center:me,radius},maxResultCount:20,language:'zh-TW',region:'tw'}));
-    else({places:res}=await Place.searchNearby({fields:FIELDS,locationRestriction:{center:me,radius},includedPrimaryTypes:['restaurant'],maxResultCount:20,language:'zh-TW'}));
-    const out=[];
-    for(const p of res||[]){
-      if(p.businessStatus==='CLOSED_PERMANENTLY'||!p.location)continue;
-      const pos={lat:p.location.lat(),lng:p.location.lng()},m=dist(me,pos);
-      if(m>radius)continue;
-      out.push({id:p.id,name:p.displayName,pos,m,rating:p.rating,count:p.userRatingCount,place:p});
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
-    await Promise.all(out.map(async r=>{r.st=await status(r.place)}));
-    rows=out;render();
-  }catch(e){
-    $('#list').innerHTML='';const x=document.createElement('div');x.className='empty';
-    x.textContent='搜尋失敗：'+(e.message||e)+'。請確認 Places API (New) 已啟用。';$('#list').appendChild(x);
-  }
-}
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #FFFBF7;
+      color: #1C1917;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .safe-top-pad {
+      padding-top: calc(0.75rem + var(--safe-top));
+    }
+    .safe-bottom-pad {
+      padding-bottom: calc(1.5rem + var(--safe-bottom));
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .leaflet-container {
+      font-family: inherit;
+      z-index: 1;
+    }
+    .custom-food-pin {
+      background: #EA580C;
+      color: #FFFFFF;
+      border: 2px solid #FFFFFF;
+      border-radius: 9999px;
+      font-weight: 700;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .custom-food-pin.active {
+      background: #1C1917;
+      transform: scale(1.2);
+      z-index: 999 !important;
+    }
+    .user-pulse-dot {
+      width: 16px;
+      height: 16px;
+      background: #2563EB;
+      border: 3px solid #FFFFFF;
+      border-radius: 50%;
+      box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25);
+    }
+    mark.kw-highlight {
+      background-color: #FEF3C7;
+      color: #92400E;
+      padding: 0 3px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
 
-// ---- 顯示 ----
-function render(){
-  markers.forEach(m=>m.map=null);markers=[];
-  let list=rows.slice();
-  if($('#onlyOpen').checked)list=list.filter(r=>r.st[1]==='on');
-  list.sort($('#sort').value==='rating'?(a,b)=>(b.rating||0)-(a.rating||0):(a,b)=>a.m-b.m);
-  const box=$('#list');box.innerHTML='';
-  if(!list.length){box.innerHTML='<div class="empty">這個範圍內沒有符合的餐廳。<br>試試放大範圍或換個關鍵字。</div>';return}
-  list.forEach(r=>{
-    const el=document.createElement('div');el.className='item';el.id='r-'+r.id;
-    const left=document.createElement('div');
-    const nm=document.createElement('div');nm.className='name';nm.textContent=r.name;
-    const meta=document.createElement('div');meta.className='meta';
-    const bd=document.createElement('span');bd.className='badge '+r.st[1];bd.textContent=r.st[0];
-    const rt=document.createElement('span');rt.className='rate';
-    if(r.rating){rt.innerHTML='<b>★</b> '+r.rating.toFixed(1);const c=document.createElement('span');c.className='cnt';c.textContent=' ('+(r.count||0).toLocaleString()+')';rt.appendChild(c)}else rt.textContent='尚無評價';
-    const ds=document.createElement('span');ds.className='dist';ds.textContent=r.m<1000?Math.round(r.m)+' 公尺':(r.m/1000).toFixed(1)+' 公里';
-    meta.append(bd,rt,ds);left.append(nm,meta);
-    const a=document.createElement('a');a.className='nav';a.textContent='導航';a.target='_blank';a.rel='noopener';
-    a.href='https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+r.pos.lat+','+r.pos.lng;
-    a.onclick=e=>e.stopPropagation();
-    el.append(left,a);el.onclick=()=>select(r.id,true);box.appendChild(el);
-    const pin=document.createElement('div');pin.className='pin';
-    const mk=new lib.marker.AdvancedMarkerElement({map,position:r.pos,content:pin,title:r.name});
-    mk.addListener('click',()=>select(r.id,false));mk._pin=pin;mk._id=r.id;markers.push(mk);
-  });
-}
-function select(id,pan){
-  selId=id;
-  document.querySelectorAll('.item').forEach(e=>e.classList.toggle('sel',e.id==='r-'+id));
-  markers.forEach(m=>{m._pin.classList.toggle('sel',m._id===id);m.zIndex=m._id===id?10:1;if(m._id===id&&pan)map.panTo(m.position)});
-  if(!pan){const e=document.getElementById('r-'+id);if(e)e.scrollIntoView({behavior:'smooth',block:'nearest'})}
-}
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-2">
+    <div id="toast-message" class="bg-stone-900 text-white text-sm font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap"></div>
+  </div>
 
-if(getKey())start();else showSetup();
-</script>
+  <!-- ==================== STAGE 1: API KEY GATE ==================== -->
+  <main id="gate-view" class="flex-1 flex flex-col items-center justify-center px-4 py-8 safe-top-pad safe-bottom-pad">
+    <div class="w-full max-w-lg space-y-6">
+      <!-- Brand Header -->
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-orange-600 text-white shadow-lg shadow-orange-600/25 mb-1">
+          <i data-lucide="utensils" class="w-8 h-8"></i>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">避雷美食地圖</h1>
+        <p class="text-sm text-stone-600">全球 GPS 定位・自訂公里數・精選評論與一鍵導航</p>
+      </div>
+
+      <!-- API Key Entry Card -->
+      <section class="bg-white rounded-3xl shadow-sm border border-stone-200/80 p-5 sm:p-7 space-y-5">
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-2 text-orange-700 font-semibold text-sm">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>步驟 1：輸入您的 Google Maps API 金鑰</span>
+          </div>
+          <p class="text-xs text-stone-500 leading-relaxed">
+            為保護個人免費額度，本工具採用「自備金鑰」模式。您的金鑰只會安全儲存在<strong>這台手機的瀏覽器本機</strong>，絕不會上傳或公開至網路。
+          </p>
+        </div>
+
+        <form id="api-key-form" class="space-y-4">
+          <div class="space-y-1.5">
+            <label for="api-key-input" class="block text-xs font-semibold text-stone-700">Google Maps API Key</label>
+            <div class="relative">
+              <input
+                id="api-key-input"
+                type="password"
+                autocomplete="off"
+                placeholder="貼上您的 AIzaSy... 金鑰"
+                class="w-full pl-4 pr-11 py-3 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition"
+              />
+              <button
+                type="button"
+                id="toggle-key-visibility"
+                aria-label="顯示或隱藏金鑰"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1"
+              >
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <p id="gate-error" class="hidden text-xs text-red-600 font-medium pt-1"></p>
+          </div>
+
+          <button
+            type="submit"
+            id="unlock-btn"
+            class="w-full py-3.5 px-4 bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white font-semibold text-sm rounded-xl shadow-md shadow-orange-600/20 transition flex items-center justify-center gap-2"
+          >
+            <i data-lucide="unlock" class="w-4 h-4"></i>
+            <span>驗證並進入美食地圖</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Beginner Tutorial Accordion / Guide -->
+      <section class="bg-white rounded-3xl shadow-sm border border-stone-200/80 p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-stone-900 flex items-center gap-2">
+            <i data-lucide="book-open" class="w-4 h-4 text-orange-600"></i>
+            <span>簡易 Google Maps API 金鑰申請與零扣款教學</span>
+          </h2>
+          <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">免超額技巧</span>
+        </div>
+
+        <ol class="space-y-3 text-xs text-stone-600 leading-relaxed">
+          <li class="flex gap-2.5">
+            <span class="shrink-0 w-5 h-5 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-[11px]">1</span>
+            <div>
+              <strong class="text-stone-800">建立專案並啟用 API</strong>：前往 <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" class="text-orange-600 underline font-medium">Google Cloud Console</a> 建立專案，在「API 和服務 → 程式庫」搜尋並啟用 <strong>Places API (New)</strong> 與 <strong>Maps JavaScript API</strong>。
+            </div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="shrink-0 w-5 h-5 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-[11px]">2</span>
+            <div>
+              <strong class="text-stone-800">取得金鑰</strong>：到「憑證 → 建立憑證 → API 金鑰」，複製產生的 <code class="bg-stone-100 px-1 py-0.5 rounded text-stone-800">AIzaSy...</code> 字串。
+            </div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="shrink-0 w-5 h-5 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-[11px]">3</span>
+            <div>
+              <strong class="text-stone-800">綁定網址防盜刷</strong>：點進該金鑰的設定，將「應用程式限制」設為 <strong>網站 (HTTP 參照網址)</strong>，只允許您的 GitHub Pages 網址（例如 <code class="bg-stone-100 px-1 py-0.5 rounded text-stone-800">https://帳號.github.io/*</code>），並將「API 限制」勾選上述兩項 API。
+            </div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="shrink-0 w-5 h-5 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-[11px]">4</span>
+            <div>
+              <strong class="text-stone-800">設定每日配額上限（保證 $0）</strong>：到「Google Maps Platform → 配額 (Quotas)」，將 Places Text Search 的每日上限設為 <strong>30 次/天</strong>（每月約 900 次，低於每月 1,000 次免費額度）。本網頁不會抓取照片，每次點擊 Google Maps 導航皆不計費！
+            </div>
+          </li>
+        </ol>
+
+        <div class="bg-amber-50 border border-amber-200/80 rounded-2xl p-3 text-xs text-amber-900 flex gap-2.5">
+          <i data-lucide="smartphone" class="w-4 h-4 shrink-0 text-amber-600 mt-0.5"></i>
+          <div>
+            <strong>iPhone 加到主畫面：</strong>在 Safari 開啟本頁後，點下方「分享」圖示 → 選擇「加入主畫面」，就能像原生 App 一樣全螢幕使用。
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== STAGE 2: FOOD MAP APP ==================== -->
+  <div id="app-view" class="hidden flex-1 flex flex-col">
+    <!-- Top Sticky Header -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200 safe-top-pad px-4 pb-3">
+      <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="utensils" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base font-bold text-stone-900 truncate">避雷美食地圖</h1>
+            <button id="gps-refresh-btn" type="button" class="flex items-center gap-1 text-xs text-stone-500 hover:text-orange-600 transition truncate">
+              <i data-lucide="locate-fixed" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+              <span id="gps-status-text" class="truncate">定位偵測中...</span>
+            </button>
+          </div>
+        </div>
+
+        <button
+          id="change-key-btn"
+          type="button"
+          class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition"
+        >
+          <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+          <span>更換金鑰</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <div class="flex-1 w-full max-w-4xl mx-auto px-4 py-4 space-y-4 safe-bottom-pad">
+
+      <!-- Search & Filter Control Card -->
+      <section class="bg-white rounded-3xl shadow-sm border border-stone-200/80 p-4 space-y-3.5">
+        <!-- Search Input Row -->
+        <form id="search-form" class="flex gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              id="query-input"
+              type="text"
+              placeholder="輸入料理種類（如：韓式、泰式、燒肉、義大利麵）"
+              class="w-full pl-10 pr-8 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+            />
+            <button
+              type="button"
+              id="clear-query-btn"
+              aria-label="清除搜尋文字"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1"
+            >
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <button
+            type="submit"
+            id="search-submit-btn"
+            class="shrink-0 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-1.5"
+          >
+            <i data-lucide="compass" class="w-4 h-4"></i>
+            <span>搜尋</span>
+          </button>
+        </form>
+
+        <!-- Quick Cuisine Chips -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="cuisine-chips">
+          <button type="button" data-cuisine="" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-orange-600 text-white transition">全部美食</button>
+          <button type="button" data-cuisine="韓式料理" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition">韓式</button>
+          <button type="button" data-cuisine="泰式料理" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition">泰式</button>
+          <button type="button" data-cuisine="義大利麵" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition">義大利麵</button>
+          <button type="button" data-cuisine="燒肉" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition">燒肉</button>
+          <button type="button" data-cuisine="拉麵" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition">拉麵</button>
+          <button type="button" data-cuisine="火鍋" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition">火鍋</button>
+          <button type="button" data-cuisine="咖啡甜點" class="cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition">咖啡甜點</button>
+        </div>
+
+        <!-- Radius Selector (1, 3, 5, 8, 10 km) -->
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
+          <span class="text-xs font-semibold text-stone-600 shrink-0">搜尋範圍</span>
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="radius-pills">
+            <button type="button" data-km="1" class="radius-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200 transition">1 公里</button>
+            <button type="button" data-km="3" class="radius-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-orange-100 text-orange-700 ring-1 ring-orange-400 transition">3 公里</button>
+            <button type="button" data-km="5" class="radius-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200 transition">5 公里</button>
+            <button type="button" data-km="8" class="radius-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200 transition">8 公里</button>
+            <button type="button" data-km="10" class="radius-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200 transition">10 公里</button>
+          </div>
+        </div>
+
+        <!-- Anti-Bad-Spot (避雷) Master Toggle Switch (Default ON) -->
+        <div class="flex items-center justify-between gap-3 bg-orange-50/70 border border-orange-200/70 rounded-2xl px-3.5 py-2.5">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 text-sm font-bold text-stone-900">
+              <span>🛡️ 避雷篩選</span>
+              <span id="anti-trap-badge" class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-orange-600 text-white">已開啟</span>
+            </div>
+            <p id="anti-trap-desc" class="text-[11px] text-stone-600 mt-0.5">自動過濾 4.0★ 以下及評論少於 30 則的店家</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="anti-trap-toggle" class="sr-only peer" checked />
+            <div class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
+          </label>
+        </div>
+
+        <!-- Secondary Filters & Sort -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="open-now-btn"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-700 font-medium hover:bg-stone-50 transition"
+            >
+              <span id="open-now-dot" class="w-2 h-2 rounded-full bg-stone-300"></span>
+              <span>只看營業中</span>
+            </button>
+            <button
+              type="button"
+              id="toggle-map-btn"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-700 font-medium hover:bg-stone-50 transition"
+            >
+              <i data-lucide="map" class="w-3.5 h-3.5 text-orange-600"></i>
+              <span id="toggle-map-label">隱藏地圖</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <span class="text-stone-500">排序：</span>
+            <select id="sort-select" class="bg-stone-50 border border-stone-200 rounded-lg px-2 py-1 text-xs font-medium text-stone-800 focus:outline-none focus:ring-1 focus:ring-orange-500">
+              <option value="relevance">綜合推薦</option>
+              <option value="rating">評分最高</option>
+              <option value="distance">距離最近</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Free Leaflet Map Section -->
+      <section id="map-section" class="bg-white rounded-3xl shadow-sm border border-stone-200/80 overflow-hidden">
+        <div id="leaflet-map" class="w-full h-64 sm:h-72 bg-stone-100"></div>
+      </section>
+
+      <!-- Results Summary & Error Banner -->
+      <div id="api-error-banner" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-2xl p-4 text-xs space-y-2">
+        <div class="font-bold flex items-center gap-1.5">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-red-600"></i>
+          <span id="api-error-title">無法取得店家資料</span>
+        </div>
+        <p id="api-error-detail" class="leading-relaxed"></p>
+      </div>
+
+      <div id="results-header" class="flex items-center justify-between px-1">
+        <p id="results-summary" class="text-xs font-medium text-stone-600">請點擊上方「搜尋」探索附近美食</p>
+        <span id="quota-tip" class="text-[11px] text-stone-400">每次搜尋僅耗 1 次文字搜尋額度</span>
+      </div>
+
+      <!-- Loading Skeleton -->
+      <div id="loading-state" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl border border-stone-200 p-4 animate-pulse space-y-3">
+          <div class="h-4 bg-stone-200 rounded w-1/2"></div>
+          <div class="h-3 bg-stone-100 rounded w-1/3"></div>
+          <div class="h-16 bg-stone-100 rounded-xl"></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-stone-200 p-4 animate-pulse space-y-3">
+          <div class="h-4 bg-stone-200 rounded w-2/3"></div>
+          <div class="h-3 bg-stone-100 rounded w-1/4"></div>
+          <div class="h-16 bg-stone-100 rounded-xl"></div>
+        </div>
+      </div>
+
+      <!-- Empty / Initial State -->
+      <div id="empty-state" class="bg-white rounded-3xl border border-stone-200/80 p-8 text-center space-y-3">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-orange-50 text-orange-600">
+          <i data-lucide="map-pin" class="w-6 h-6"></i>
+        </div>
+        <div class="space-y-1">
+          <h3 id="empty-title" class="text-sm font-bold text-stone-900">準備好尋找附近美食了！</h3>
+          <p id="empty-desc" class="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
+            選擇公里數並輸入想吃的料理種類（也可留白直接搜附近），按下「搜尋」即可查看高分店家與精選評論。
+          </p>
+        </div>
+      </div>
+
+      <!-- Restaurant Cards List -->
+      <div id="results-list" class="space-y-3.5"></div>
+
+    </div>
+  </div>
+
+  <script>
+    // ==================== STATE & STORAGE ====================
+    const STORAGE_KEY = 'food_map_gmaps_api_key_v1';
+    const STATE = {
+      apiKey: '',
+      sdkLoaded: false,
+      sdkLoadingPromise: null,
+      lat: 25.012, // Default fallback: Banqiao, New Taipei City
+      lng: 121.465,
+      hasGps: false,
+      radiusKm: 3,
+      query: '',
+      antiTrapOn: true, // 避雷篩選預設開啟
+      onlyOpenNow: false,
+      sortBy: 'relevance',
+      mapVisible: true,
+      rawPlaces: [],
+      filteredPlaces: [],
+      selectedPlaceId: null,
+      map: null,
+      userMarker: null,
+      radiusCircle: null,
+      placeMarkers: {}
+    };
+
+    // ==================== PWA ICON & MANIFEST GENERATOR ====================
+    function setupPwaMeta() {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 180;
+        canvas.height = 180;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#EA580C';
+          ctx.fillRect(0, 0, 180, 180);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 88px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('🍜', 90, 95);
+          const iconUrl = canvas.toDataURL('image/png');
+          const appleLink = document.getElementById('apple-touch-icon-link');
+          if (appleLink) appleLink.href = iconUrl;
+
+          const manifest = {
+            name: '避雷美食地圖',
+            short_name: '美食地圖',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#FFFBF7',
+            theme_color: '#EA580C',
+            icons: [{ src: iconUrl, sizes: '180x180', type: 'image/png' }]
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+          const manifestLink = document.getElementById('manifest-link');
+          if (manifestLink) manifestLink.href = URL.createObjectURL(blob);
+        }
+      } catch (e) {
+        // Non-critical in restricted iframes
+      }
+    }
+
+    // ==================== HELPERS ====================
+    function saveKey(key) {
+      try { localStorage.setItem(STORAGE_KEY, key); } catch (e) {}
+    }
+    function loadKey() {
+      try { return localStorage.getItem(STORAGE_KEY) || ''; } catch (e) { return ''; }
+    }
+    function clearKey() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      const textEl = document.getElementById('toast-message');
+      textEl.textContent = msg;
+      container.classList.remove('opacity-0', 'translate-y-2');
+      container.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        container.classList.add('opacity-0', 'translate-y-2');
+        container.classList.remove('opacity-100', 'translate-y-0');
+      }, 2800);
+    }
+
+    function haversineMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDistance(meters) {
+      if (meters < 1000) return Math.round(meters) + ' m';
+      return (meters / 1000).toFixed(1) + ' km';
+    }
+
+    function formatPriceLevel(level) {
+      const map = {
+        PRICE_LEVEL_FREE: '免費',
+        PRICE_LEVEL_INEXPENSIVE: '$',
+        PRICE_LEVEL_MODERATE: '$$',
+        PRICE_LEVEL_EXPENSIVE: '$$$',
+        PRICE_LEVEL_VERY_EXPENSIVE: '$$$$',
+        INEXPENSIVE: '$',
+        MODERATE: '$$',
+        EXPENSIVE: '$$$',
+        VERY_EXPENSIVE: '$$$$'
+      };
+      return map[level] || '';
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function highlightKeywords(text) {
+      const safe = escapeHtml(text);
+      const kws = ['推薦', '必點', '必吃', '招牌', '好吃', '超讚', '驚豔', 'CP值', '排隊', '踩雷', '不推', '普通'];
+      const pattern = new RegExp(`(${kws.join('|')})`, 'g');
+      return safe.replace(pattern, '<mark class="kw-highlight">$1</mark>');
+    }
+
+    // ==================== GOOGLE MAPS SDK LOADER ====================
+    function loadGoogleMapsSdk(apiKey) {
+      if (STATE.sdkLoaded && window.google && window.google.maps) {
+        return Promise.resolve();
+      }
+      if (STATE.sdkLoadingPromise) return STATE.sdkLoadingPromise;
+
+      STATE.sdkLoadingPromise = new Promise((resolve, reject) => {
+        const existing = document.getElementById('gmaps-js-sdk');
+        if (existing) existing.remove();
+
+        window.gm_authFailure = () => {
+          STATE.sdkLoaded = false;
+          STATE.sdkLoadingPromise = null;
+          reject(new Error('Google Maps API 金鑰驗證失敗，請檢查金鑰是否正確、是否已啟用 Places API (New) 與 Maps JavaScript API，或網址限制是否包含目前網域。'));
+        };
+
+        const script = document.createElement('script');
+        script.id = 'gmaps-js-sdk';
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&language=zh-TW&loading=async`;
+        script.async = true;
+        script.defer = true;
+
+        script.onload = async () => {
+          try {
+            if (!window.google || !window.google.maps) {
+              throw new Error('無法載入 Google Maps 服務');
+            }
+            await window.google.maps.importLibrary('places');
+            STATE.sdkLoaded = true;
+            resolve();
+          } catch (err) {
+            STATE.sdkLoaded = false;
+            STATE.sdkLoadingPromise = null;
+            reject(err);
+          }
+        };
+        script.onerror = () => {
+          STATE.sdkLoaded = false;
+          STATE.sdkLoadingPromise = null;
+          reject(new Error('載入 Google Maps SDK 失敗，請確認網路連線。'));
+        };
+        document.head.appendChild(script);
+      });
+
+      return STATE.sdkLoadingPromise;
+    }
+
+    // ==================== LEAFLET MAP (FREE LAYER) ====================
+    function initLeafletMap() {
+      if (STATE.map) {
+        STATE.map.invalidateSize();
+        return;
+      }
+      const mapEl = document.getElementById('leaflet-map');
+      STATE.map = L.map(mapEl, { zoomControl: true }).setView([STATE.lat, STATE.lng], 14);
+
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19
+      }).addTo(STATE.map);
+
+      updateMapUserAndRadius();
+    }
+
+    function updateMapUserAndRadius() {
+      if (!STATE.map) return;
+      if (STATE.userMarker) STATE.map.removeLayer(STATE.userMarker);
+      if (STATE.radiusCircle) STATE.map.removeLayer(STATE.radiusCircle);
+
+      const userIcon = L.divIcon({
+        className: 'user-pulse-dot',
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
+      });
+      STATE.userMarker = L.marker([STATE.lat, STATE.lng], { icon: userIcon })
+        .addTo(STATE.map)
+        .bindPopup(STATE.hasGps ? '目前您的位置' : '預設參考位置（等待 GPS 授權）');
+
+      STATE.radiusCircle = L.circle([STATE.lat, STATE.lng], {
+        radius: STATE.radiusKm * 1000,
+        color: '#EA580C',
+        weight: 1.5,
+        fillColor: '#EA580C',
+        fillOpacity: 0.07
+      }).addTo(STATE.map);
+
+      STATE.map.fitBounds(STATE.radiusCircle.getBounds(), { padding: [16, 16] });
+    }
+
+    function renderMapMarkers(places) {
+      if (!STATE.map) return;
+      Object.values(STATE.placeMarkers).forEach(m => STATE.map.removeLayer(m));
+      STATE.placeMarkers = {};
+
+      const bounds = L.latLngBounds([[STATE.lat, STATE.lng]]);
+      places.forEach((p, idx) => {
+        if (p.lat == null || p.lng == null) return;
+        const num = idx + 1;
+        const icon = L.divIcon({
+          className: `custom-food-pin ${STATE.selectedPlaceId === p.id ? 'active' : ''}`,
+          html: `<span>${num}</span>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const marker = L.marker([p.lat, p.lng], { icon })
+          .addTo(STATE.map)
+          .bindPopup(`<strong>${num}. ${escapeHtml(p.name)}</strong><br/>★ ${p.rating || '-'} (${p.userRatingCount || 0} 則)`);
+
+        marker.on('click', () => selectPlace(p.id, true));
+        STATE.placeMarkers[p.id] = marker;
+        bounds.extend([p.lat, p.lng]);
+      });
+
+      if (places.length > 0) {
+        STATE.map.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
+      } else {
+        updateMapUserAndRadius();
+      }
+    }
+
+    function selectPlace(placeId, scrollToCard = false) {
+      STATE.selectedPlaceId = placeId;
+      Object.entries(STATE.placeMarkers).forEach(([id, marker]) => {
+        const el = marker.getElement();
+        if (el) {
+          el.classList.toggle('active', id === placeId);
+        }
+      });
+      if (scrollToCard) {
+        const card = document.getElementById(`place-card-${placeId}`);
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          card.classList.add('ring-2', 'ring-orange-500');
+          setTimeout(() => card.classList.remove('ring-2', 'ring-orange-500'), 1600);
+        }
+      }
+    }
+
+    // ==================== GEOLOCATION (GLOBAL) ====================
+    function detectGpsLocation(silent = false) {
+      const statusEl = document.getElementById('gps-status-text');
+      if (!navigator.geolocation) {
+        statusEl.textContent = '瀏覽器不支援定位，使用預設座標';
+        return;
+      }
+      statusEl.textContent = '正在取得 GPS 定位...';
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          STATE.lat = pos.coords.latitude;
+          STATE.lng = pos.coords.longitude;
+          STATE.hasGps = true;
+          statusEl.textContent = `已定位 (${STATE.lat.toFixed(4)}, ${STATE.lng.toFixed(4)})`;
+          updateMapUserAndRadius();
+          if (!silent) showToast('已更新您目前所在位置');
+        },
+        () => {
+          STATE.hasGps = false;
+          statusEl.textContent = '未授權定位（使用預設位置，點此重試）';
+          updateMapUserAndRadius();
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
+    }
+
+    // ==================== GOOGLE PLACES SEARCH (ZERO PHOTO QUOTA) ====================
+    async function executeSearch() {
+      const errBanner = document.getElementById('api-error-banner');
+      errBanner.classList.add('hidden');
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('loading-state').classList.remove('hidden');
+      document.getElementById('results-list').innerHTML = '';
+
+      try {
+        await loadGoogleMapsSdk(STATE.apiKey);
+        const { Place } = await google.maps.importLibrary('places');
+
+        const keyword = STATE.query.trim();
+        const textQuery = keyword ? `${keyword} 餐廳美食` : '美食 餐廳';
+
+        const request = {
+          textQuery,
+          fields: [
+            'id',
+            'displayName',
+            'formattedAddress',
+            'location',
+            'rating',
+            'userRatingCount',
+            'regularOpeningHours',
+            'businessStatus',
+            'priceLevel',
+            'reviews',
+            'googleMapsURI'
+          ],
+          locationBias: {
+            center: { lat: STATE.lat, lng: STATE.lng },
+            radius: STATE.radiusKm * 1000
+          },
+          language: 'zh-TW',
+          maxResultCount: 20
+        };
+
+        const { places } = await Place.searchByText(request);
+        const normalized = [];
+
+        if (places && places.length > 0) {
+          for (const p of places) {
+            const lat = p.location ? p.location.lat() : null;
+            const lng = p.location ? p.location.lng() : null;
+            const distance = (lat != null && lng != null)
+              ? haversineMeters(STATE.lat, STATE.lng, lat, lng)
+              : null;
+
+            let openNow = null;
+            try {
+              if (typeof p.isOpen === 'function') {
+                openNow = await p.isOpen();
+              }
+            } catch (e) {
+              openNow = null;
+            }
+
+            const weekdayDescriptions = (p.regularOpeningHours && p.regularOpeningHours.weekdayDescriptions)
+              ? p.regularOpeningHours.weekdayDescriptions
+              : [];
+
+            const reviews = (p.reviews || []).map(r => ({
+              author: r.authorAttribution ? r.authorAttribution.displayName : 'Google 在地嚮導',
+              rating: r.rating || null,
+              relativeTime: r.relativePublishTimeDescription || '',
+              text: r.text || ''
+            })).filter(r => r.text);
+
+            const mapsUrl = p.googleMapsURI ||
+              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.displayName || '')}&query_place_id=${encodeURIComponent(p.id || '')}`;
+
+            normalized.push({
+              id: p.id,
+              name: p.displayName || '未命名店家',
+              address: p.formattedAddress || '',
+              lat,
+              lng,
+              distance,
+              rating: typeof p.rating === 'number' ? p.rating : 0,
+              userRatingCount: typeof p.userRatingCount === 'number' ? p.userRatingCount : 0,
+              openNow,
+              businessStatus: p.businessStatus || '',
+              weekdayDescriptions,
+              priceLevel: p.priceLevel || '',
+              reviews,
+              mapsUrl
+            });
+          }
+        }
+
+        STATE.rawPlaces = normalized;
+        applyFiltersAndRender();
+      } catch (err) {
+        document.getElementById('api-error-title').textContent = '搜尋時發生錯誤';
+        document.getElementById('api-error-detail').textContent = err.message || '請確認 API 金鑰權限、Places API (New) 是否已啟用，或是否已達每日配額上限。';
+        errBanner.classList.remove('hidden');
+        document.getElementById('results-summary').textContent = '搜尋失敗';
+      } finally {
+        document.getElementById('loading-state').classList.add('hidden');
+      }
+    }
+
+    // ==================== FILTERING & RENDERING ====================
+    function applyFiltersAndRender() {
+      let list = [...STATE.rawPlaces];
+      const totalRaw = list.length;
+
+      // Filter by selected radius (in case locationBias returned slightly wider matches)
+      list = list.filter(p => p.distance === null || p.distance <= STATE.radiusKm * 1000 * 1.15);
+
+      // 避雷篩選（預設開啟）：星等 >= 4.0 且評論數 >= 30
+      if (STATE.antiTrapOn) {
+        list = list.filter(p => p.rating >= 4.0 && p.userRatingCount >= 30);
+      }
+
+      // 只看營業中
+      if (STATE.onlyOpenNow) {
+        list = list.filter(p => p.openNow === true);
+      }
+
+      // Sorting
+      if (STATE.sortBy === 'rating') {
+        list.sort((a, b) => (b.rating - a.rating) || (b.userRatingCount - a.userRatingCount));
+      } else if (STATE.sortBy === 'distance') {
+        list.sort((a, b) => (a.distance ?? 999999) - (b.distance ?? 999999));
+      }
+
+      STATE.filteredPlaces = list;
+      renderResults(totalRaw);
+    }
+
+    function renderResults(totalRaw) {
+      const listEl = document.getElementById('results-list');
+      const summaryEl = document.getElementById('results-summary');
+      const emptyEl = document.getElementById('empty-state');
+      const emptyTitle = document.getElementById('empty-title');
+      const emptyDesc = document.getElementById('empty-desc');
+
+      renderMapMarkers(STATE.filteredPlaces);
+
+      if (totalRaw === 0) {
+        listEl.innerHTML = '';
+        summaryEl.textContent = '找不到符合條件的店家';
+        emptyTitle.textContent = '附近暫時找不到符合的店家';
+        emptyDesc.textContent = '若您在國外，建議改用英文或當地語言關鍵字（如 ramen、thai），或將搜尋範圍調大至 5~10 公里。';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      const filteredOut = totalRaw - STATE.filteredPlaces.length;
+      if (STATE.filteredPlaces.length === 0) {
+        listEl.innerHTML = '';
+        summaryEl.textContent = `共找到 ${totalRaw} 間店，但全部被目前的篩選條件過濾`;
+        emptyTitle.textContent = '符合條件的店家都被過濾掉了';
+        emptyDesc.textContent = '您可以試著關閉「🛡️ 避雷篩選」或取消「只看營業中」來查看所有結果。';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      summaryEl.textContent = STATE.antiTrapOn && filteredOut > 0
+        ? `顯示 ${STATE.filteredPlaces.length} 間高分美食（避雷模式已為您過濾 ${filteredOut} 間）`
+        : `顯示 ${STATE.filteredPlaces.length} 間附近店家`;
+
+      listEl.innerHTML = STATE.filteredPlaces.map((p, idx) => {
+        const num = idx + 1;
+        const priceBadge = formatPriceLevel(p.priceLevel);
+        const distStr = p.distance != null ? formatDistance(p.distance) : '';
+
+        let openBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-stone-100 text-stone-500">營業時間未提供</span>';
+        if (p.openNow === true) {
+          openBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">● 營業中</span>';
+        } else if (p.openNow === false) {
+          openBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-stone-100 text-stone-500 border border-stone-200">已打烊</span>';
+        }
+
+        const hoursHtml = p.weekdayDescriptions.length > 0
+          ? `<details class="text-xs text-stone-600 bg-stone-50 rounded-xl px-3 py-2 border border-stone-100">
+               <summary class="cursor-pointer font-medium text-stone-700 select-none">查看每週營業時間</summary>
+               <ul class="mt-2 space-y-1 text-[11px] text-stone-600">
+                 ${p.weekdayDescriptions.map(d => `<li>${escapeHtml(d)}</li>`).join('')}
+               </ul>
+             </details>`
+          : '';
+
+        const reviewsHtml = p.reviews.length > 0
+          ? `<div class="space-y-2 pt-1">
+               <div class="text-xs font-semibold text-stone-700 flex items-center gap-1">
+                 <i data-lucide="message-square-quote" class="w-3.5 h-3.5 text-orange-600"></i>
+                 <span>精選評論（自動標亮推薦字詞）</span>
+               </div>
+               <div class="space-y-2">
+                 ${p.reviews.slice(0, 3).map(r => {
+                   const translateUrl = `https://translate.google.com/?sl=auto&tl=zh-TW&text=${encodeURIComponent(r.text)}`;
+                   return `
+                     <div class="bg-stone-50/90 border border-stone-200/70 rounded-xl p-2.5 text-xs space-y-1">
+                       <div class="flex items-center justify-between gap-2 text-[11px] text-stone-500">
+                         <span class="font-medium text-stone-700 truncate">${escapeHtml(r.author)} ${r.rating ? `・★ ${r.rating}` : ''}</span>
+                         <div class="flex items-center gap-2 shrink-0">
+                           <span>${escapeHtml(r.relativeTime)}</span>
+                           <a href="${translateUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">🌐 翻譯</a>
+                         </div>
+                       </div>
+                       <p class="text-stone-700 leading-relaxed line-clamp-4">${highlightKeywords(r.text)}</p>
+                     </div>
+                   `;
+                 }).join('')}
+               </div>
+             </div>`
+          : `<p class="text-xs text-stone-400 italic">此店家暫無精選文字評論</p>`;
+
+        const dishSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(p.name + ' 推薦菜 必吃')}`;
+
+        return `
+          <article id="place-card-${escapeHtml(p.id)}" data-place-id="${escapeHtml(p.id)}" class="place-card bg-white rounded-3xl shadow-sm border border-stone-200/80 p-4 space-y-3 transition">
+            <!-- Header Row -->
+            <div class="flex items-start justify-between gap-2.5">
+              <div class="flex items-start gap-2.5 min-w-0">
+                <span class="shrink-0 w-7 h-7 rounded-full bg-orange-600 text-white text-xs font-bold flex items-center justify-center mt-0.5">${num}</span>
+                <div class="min-w-0">
+                  <h3 class="text-base font-bold text-stone-900 leading-snug">${escapeHtml(p.name)}</h3>
+                  <p class="text-xs text-stone-500 truncate mt-0.5">${escapeHtml(p.address)}</p>
+                </div>
+              </div>
+              ${priceBadge ? `<span class="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-lg bg-stone-100 text-stone-700">${priceBadge}</span>` : ''}
+            </div>
+
+            <!-- Metrics & Status Row -->
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200/70 text-xs font-bold">
+                <span class="text-amber-500">★</span> ${p.rating ? p.rating.toFixed(1) : '無評分'}
+                <span class="font-normal text-amber-700">(${p.userRatingCount.toLocaleString()} 則)</span>
+              </span>
+              ${distStr ? `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-stone-100 text-stone-700 text-xs font-medium">📏 ${distStr}</span>` : ''}
+              ${openBadge}
+            </div>
+
+            ${hoursHtml}
+            ${reviewsHtml}
+
+            <!-- Zero-Quota Action Buttons -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <a
+                href="${dishSearchUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+              >
+                <span>🍜</span>
+                <span>查推薦菜</span>
+              </a>
+              <a
+                href="${escapeHtml(p.mapsUrl)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="py-2.5 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition"
+              >
+                <span>📍</span>
+                <span>Google Maps 看照／導航</span>
+              </a>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // ==================== VIEW SWITCHING ====================
+    function enterAppView(apiKey) {
+      STATE.apiKey = apiKey.trim();
+      saveKey(STATE.apiKey);
+      document.getElementById('gate-view').classList.add('hidden');
+      document.getElementById('app-view').classList.remove('hidden');
+      initLeafletMap();
+      detectGpsLocation(true);
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function returnToGateView() {
+      clearKey();
+      STATE.apiKey = '';
+      STATE.sdkLoaded = false;
+      STATE.sdkLoadingPromise = null;
+      document.getElementById('api-key-input').value = '';
+      document.getElementById('app-view').classList.add('hidden');
+      document.getElementById('gate-view').classList.remove('hidden');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    document.addEventListener('DOMContentLoaded', () => {
+      setupPwaMeta();
+      if (window.lucide) window.lucide.createIcons();
+
+      // Check existing saved key
+      const savedKey = loadKey();
+      if (savedKey) {
+        enterAppView(savedKey);
+      }
+
+      // Gate: Toggle password visibility
+      document.getElementById('toggle-key-visibility').addEventListener('click', () => {
+        const input = document.getElementById('api-key-input');
+        input.type = input.type === 'password' ? 'text' : 'password';
+      });
+
+      // Gate: Submit API Key
+      document.getElementById('api-key-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const input = document.getElementById('api-key-input');
+        const errEl = document.getElementById('gate-error');
+        const val = input.value.trim();
+
+        if (!val || val.length < 20) {
+          errEl.textContent = '請輸入有效的 Google Maps API 金鑰（通常以 AIza 開頭）。';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+        enterAppView(val);
+        showToast('金鑰已儲存至本機，歡迎使用美食地圖！');
+      });
+
+      // Change / Clear API Key
+      document.getElementById('change-key-btn').addEventListener('click', () => {
+        returnToGateView();
+        showToast('已清除金鑰，請重新輸入');
+      });
+
+      // GPS Refresh
+      document.getElementById('gps-refresh-btn').addEventListener('click', () => {
+        detectGpsLocation(false);
+      });
+
+      // Search Input & Clear Button
+      const queryInput = document.getElementById('query-input');
+      const clearBtn = document.getElementById('clear-query-btn');
+      queryInput.addEventListener('input', () => {
+        STATE.query = queryInput.value;
+        clearBtn.classList.toggle('hidden', !queryInput.value);
+      });
+      clearBtn.addEventListener('click', () => {
+        queryInput.value = '';
+        STATE.query = '';
+        clearBtn.classList.add('hidden');
+        updateCuisineChips('');
+      });
+
+      // Search Form Submit
+      document.getElementById('search-form').addEventListener('submit', e => {
+        e.preventDefault();
+        STATE.query = queryInput.value;
+        executeSearch();
+      });
+
+      // Quick Cuisine Chips
+      function updateCuisineChips(selected) {
+        document.querySelectorAll('.cuisine-chip').forEach(btn => {
+          const isActive = btn.dataset.cuisine === selected;
+          btn.className = isActive
+            ? 'cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-orange-600 text-white transition'
+            : 'cuisine-chip shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-700 hover:bg-stone-200 transition';
+        });
+      }
+      document.getElementById('cuisine-chips').addEventListener('click', e => {
+        const btn = e.target.closest('.cuisine-chip');
+        if (!btn) return;
+        const cuisine = btn.dataset.cuisine || '';
+        queryInput.value = cuisine;
+        STATE.query = cuisine;
+        clearBtn.classList.toggle('hidden', !cuisine);
+        updateCuisineChips(cuisine);
+        executeSearch();
+      });
+
+      // Radius Pills (1, 3, 5, 8, 10 km)
+      document.getElementById('radius-pills').addEventListener('click', e => {
+        const btn = e.target.closest('.radius-pill');
+        if (!btn) return;
+        const km = Number(btn.dataset.km);
+        STATE.radiusKm = km;
+        document.querySelectorAll('.radius-pill').forEach(p => {
+          const active = Number(p.dataset.km) === km;
+          p.className = active
+            ? 'radius-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-orange-100 text-orange-700 ring-1 ring-orange-400 transition'
+            : 'radius-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200 transition';
+        });
+        updateMapUserAndRadius();
+        if (STATE.rawPlaces.length > 0) applyFiltersAndRender();
+      });
+
+      // Anti-Trap Master Toggle Switch (Default ON)
+      const antiTrapToggle = document.getElementById('anti-trap-toggle');
+      antiTrapToggle.addEventListener('change', () => {
+        STATE.antiTrapOn = antiTrapToggle.checked;
+        const badge = document.getElementById('anti-trap-badge');
+        const desc = document.getElementById('anti-trap-desc');
+        if (STATE.antiTrapOn) {
+          badge.textContent = '已開啟';
+          badge.className = 'text-[11px] font-semibold px-1.5 py-0.5 rounded bg-orange-600 text-white';
+          desc.textContent = '自動過濾 4.0★ 以下及評論少於 30 則的店家';
+        } else {
+          badge.textContent = '已關閉';
+          badge.className = 'text-[11px] font-semibold px-1.5 py-0.5 rounded bg-stone-400 text-white';
+          desc.textContent = '顯示所有搜尋結果（包含低評分或少評論店家）';
+        }
+        if (STATE.rawPlaces.length > 0) applyFiltersAndRender();
+      });
+
+      // Only Open Now Toggle
+      document.getElementById('open-now-btn').addEventListener('click', () => {
+        STATE.onlyOpenNow = !STATE.onlyOpenNow;
+        const btn = document.getElementById('open-now-btn');
+        const dot = document.getElementById('open-now-dot');
+        if (STATE.onlyOpenNow) {
+          btn.classList.add('border-emerald-500', 'bg-emerald-50', 'text-emerald-800');
+          dot.classList.replace('bg-stone-300', 'bg-emerald-500');
+        } else {
+          btn.classList.remove('border-emerald-500', 'bg-emerald-50', 'text-emerald-800');
+          dot.classList.replace('bg-emerald-500', 'bg-stone-300');
+        }
+        if (STATE.rawPlaces.length > 0) applyFiltersAndRender();
+      });
+
+      // Toggle Map Visibility
+      document.getElementById('toggle-map-btn').addEventListener('click', () => {
+        STATE.mapVisible = !STATE.mapVisible;
+        const mapSec = document.getElementById('map-section');
+        const label = document.getElementById('toggle-map-label');
+        mapSec.classList.toggle('hidden', !STATE.mapVisible);
+        label.textContent = STATE.mapVisible ? '隱藏地圖' : '顯示地圖';
+        if (STATE.mapVisible && STATE.map) {
+          setTimeout(() => STATE.map.invalidateSize(), 100);
+        }
+      });
+
+      // Sort Select
+      document.getElementById('sort-select').addEventListener('change', e => {
+        STATE.sortBy = e.target.value;
+        if (STATE.rawPlaces.length > 0) applyFiltersAndRender();
+      });
+
+      // Card Click -> Highlight Map Pin
+      document.getElementById('results-list').addEventListener('click', e => {
+        const card = e.target.closest('.place-card');
+        if (!card || e.target.closest('a') || e.target.closest('details')) return;
+        const pid = card.dataset.placeId;
+        if (pid) {
+          selectPlace(pid, false);
+          const marker = STATE.placeMarkers[pid];
+          if (marker && STATE.map) {
+            STATE.map.panTo(marker.getLatLng());
+            marker.openPopup();
+          }
+        }
+      });
+    });
+  </script>
 </body>
 </html>
