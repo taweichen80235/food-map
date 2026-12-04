@@ -110,7 +110,8 @@ $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')$('#btnGo').click()});
 $('#onlyOpen').onchange=render;$('#sort').onchange=render;
 $('#btnSet').onclick=()=>showSetup();
 $('#btnClear').onclick=()=>{setKey('');$('#keyIn').value='';$('#err').textContent='已清除金鑰'};
-$('#btnSave').onclick=()=>{const k=$('#keyIn').value.trim();if(!k){$('#err').textContent='請先貼上金鑰';return}
+$('#btnSave').onclick=()=>{const k=$('#keyIn').value.replace(/\s+/g,'');if(!k){$('#err').textContent='請先貼上金鑰';return}
+  if(!/^AIza[0-9A-Za-z_-]{35}$/.test(k)){$('#err').textContent='金鑰格式看起來不對（應為 AIza 開頭、共 39 字元）。請重新完整複製。';return}
   const changed=k!==getKey();setKey(k);if(started&&changed){location.reload();return}$('#setup').style.display='none';start()};
 
 // ---- 載入 Google Maps ----
@@ -118,7 +119,13 @@ function loadMaps(key){return new Promise((ok,fail)=>{
   window.gm_authFailure=()=>{started=false;showSetup('金鑰無法使用：請確認已啟用兩個 API、已綁定帳單，且金鑰限制沒有擋掉這個網址。')};
   const s=document.createElement('script');
   s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&language=zh-TW&region=TW';
-  s.onload=ok;s.onerror=()=>fail(new Error('無法連線到 Google Maps，請檢查網路'));document.head.appendChild(s)})}
+  s.onload=ok;
+  s.onerror=async()=>{
+    let d='無法載入 Google 地圖程式。（金鑰長度 '+key.length+' 字元，一般是 39）';
+    try{await fetch('https://maps.googleapis.com/maps/api/js?key=x',{mode:'no-cors'});d+=' 網路可以連到 Google，請檢查金鑰是否完整複製，或關閉瀏覽器擴充功能後再試。'}
+    catch(err){d+=' 連不到 maps.googleapis.com，可能被網路、VPN 或廣告攔截擋住。'}
+    fail(new Error(d))};
+  document.head.appendChild(s)})}
 
 async function start(){
   const key=getKey();if(!key){showSetup();return}
