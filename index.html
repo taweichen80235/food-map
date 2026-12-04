@@ -19,9 +19,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Leaflet Map (Keyless Free Map Layer) -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -49,36 +46,6 @@
     .no-scrollbar {
       -ms-overflow-style: none;
       scrollbar-width: none;
-    }
-    .leaflet-container {
-      font-family: inherit;
-      z-index: 1;
-    }
-    .custom-food-pin {
-      background: #EA580C;
-      color: #FFFFFF;
-      border: 2px solid #FFFFFF;
-      border-radius: 9999px;
-      font-weight: 700;
-      font-size: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
-      transition: transform 0.15s ease, background-color 0.15s ease;
-    }
-    .custom-food-pin.active {
-      background: #1C1917;
-      transform: scale(1.2);
-      z-index: 999 !important;
-    }
-    .user-pulse-dot {
-      width: 16px;
-      height: 16px;
-      background: #2563EB;
-      border: 3px solid #FFFFFF;
-      border-radius: 50%;
-      box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25);
     }
     mark.kw-highlight {
       background-color: #FEF3C7;
@@ -335,9 +302,11 @@
         </div>
       </section>
 
-      <!-- Free Leaflet Map Section -->
-      <section id="map-section" class="bg-white rounded-3xl shadow-sm border border-stone-200/80 overflow-hidden">
-        <div id="leaflet-map" class="w-full h-64 sm:h-72 bg-stone-100"></div>
+      <!-- Google Maps Native Interactive Map Section -->
+      <section id="map-section" class="bg-white rounded-3xl shadow-sm border border-stone-200/80 overflow-hidden relative">
+        <div id="google-map" class="w-full h-64 sm:h-72 bg-stone-100 flex items-center justify-center text-xs text-stone-500">
+          <span>正在載入 Google 地圖...</span>
+        </div>
       </section>
 
       <!-- Results Summary & Error Banner -->
@@ -407,6 +376,7 @@
       filteredPlaces: [],
       selectedPlaceId: null,
       map: null,
+      infoWindow: null,
       userMarker: null,
       radiusCircle: null,
       placeMarkers: {}
@@ -523,7 +493,7 @@
 
     // ==================== GOOGLE MAPS SDK LOADER ====================
     function loadGoogleMapsSdk(apiKey) {
-      if (STATE.sdkLoaded && window.google && window.google.maps) {
+      if (STATE.sdkLoaded && window.google && window.google.maps && window.google.maps.places) {
         return Promise.resolve();
       }
       if (STATE.sdkLoadingPromise) return STATE.sdkLoadingPromise;
@@ -532,33 +502,39 @@
         const existing = document.getElementById('gmaps-js-sdk');
         if (existing) existing.remove();
 
+        const timeoutId = setTimeout(() => {
+          STATE.sdkLoaded = false;
+          STATE.sdkLoadingPromise = null;
+          reject(new Error('載入 Google Maps 逾時，請確認網路連線或金鑰設定。'));
+        }, 15000);
+
         window.gm_authFailure = () => {
+          clearTimeout(timeoutId);
           STATE.sdkLoaded = false;
           STATE.sdkLoadingPromise = null;
           reject(new Error('Google Maps API 金鑰驗證失敗，請檢查金鑰是否正確、是否已啟用 Places API (New) 與 Maps JavaScript API，或網址限制是否包含目前網域。'));
         };
 
+        window.__onGoogleMapsReady = () => {
+          clearTimeout(timeoutId);
+          if (!window.google || !window.google.maps || !window.google.maps.places) {
+            STATE.sdkLoaded = false;
+            STATE.sdkLoadingPromise = null;
+            reject(new Error('Google Maps Places 模組未成功載入，請確認已啟用 Places API (New)。'));
+            return;
+          }
+          STATE.sdkLoaded = true;
+          resolve();
+        };
+
         const script = document.createElement('script');
         script.id = 'gmaps-js-sdk';
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&language=zh-TW&loading=async`;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&language=zh-TW&callback=__onGoogleMapsReady`;
         script.async = true;
         script.defer = true;
 
-        script.onload = async () => {
-          try {
-            if (!window.google || !window.google.maps) {
-              throw new Error('無法載入 Google Maps 服務');
-            }
-            await window.google.maps.importLibrary('places');
-            STATE.sdkLoaded = true;
-            resolve();
-          } catch (err) {
-            STATE.sdkLoaded = false;
-            STATE.sdkLoadingPromise = null;
-            reject(err);
-          }
-        };
         script.onerror = () => {
+          clearTimeout(timeoutId);
           STATE.sdkLoaded = false;
           STATE.sdkLoadingPromise = null;
           reject(new Error('載入 Google Maps SDK 失敗，請確認網路連線。'));
@@ -569,86 +545,147 @@
       return STATE.sdkLoadingPromise;
     }
 
-    // ==================== LEAFLET MAP (FREE LAYER) ====================
-    function initLeafletMap() {
-      if (STATE.map) {
-        STATE.map.invalidateSize();
-        return;
+    // ==================== GOOGLE MAPS NATIVE INTERACTIVE MAP ====================
+    async function initGoogleMap() {
+      const mapEl = document.getElementById('google-map');
+      if (!mapEl) return;
+      try {
+        await loadGoogleMapsSdk(STATE.apiKey);
+        if (STATE.map) {
+          google.maps.event.trigger(STATE.map, 'resize');
+          return;
+        }
+        STATE.map = new google.maps.Map(mapEl, {
+          center: { lat: STATE.lat, lng: STATE.lng },
+          zoom: 14,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: true,
+          gestureHandling: 'greedy'
+        });
+        STATE.infoWindow = new google.maps.InfoWindow();
+        updateMapUserAndRadius();
+      } catch (err) {
+        mapEl.innerHTML = `<div class="p-4 text-center text-red-600 text-xs">${escapeHtml(err.message || '無法載入 Google 地圖，請檢查 API 金鑰與網路連線。')}</div>`;
       }
-      const mapEl = document.getElementById('leaflet-map');
-      STATE.map = L.map(mapEl, { zoomControl: true }).setView([STATE.lat, STATE.lng], 14);
-
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri',
-        maxZoom: 19
-      }).addTo(STATE.map);
-
-      updateMapUserAndRadius();
     }
 
     function updateMapUserAndRadius() {
-      if (!STATE.map) return;
-      if (STATE.userMarker) STATE.map.removeLayer(STATE.userMarker);
-      if (STATE.radiusCircle) STATE.map.removeLayer(STATE.radiusCircle);
+      if (!STATE.map || !window.google || !window.google.maps) return;
+      if (STATE.userMarker) STATE.userMarker.setMap(null);
+      if (STATE.radiusCircle) STATE.radiusCircle.setMap(null);
 
-      const userIcon = L.divIcon({
-        className: 'user-pulse-dot',
-        iconSize: [16, 16],
-        iconAnchor: [8, 8]
+      const center = { lat: STATE.lat, lng: STATE.lng };
+      STATE.userMarker = new google.maps.Marker({
+        position: center,
+        map: STATE.map,
+        title: STATE.hasGps ? '目前您的位置' : '預設參考位置（等待 GPS 授權）',
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 8,
+          fillColor: '#2563EB',
+          fillOpacity: 1,
+          strokeColor: '#FFFFFF',
+          strokeWeight: 3
+        },
+        zIndex: 999
       });
-      STATE.userMarker = L.marker([STATE.lat, STATE.lng], { icon: userIcon })
-        .addTo(STATE.map)
-        .bindPopup(STATE.hasGps ? '目前您的位置' : '預設參考位置（等待 GPS 授權）');
 
-      STATE.radiusCircle = L.circle([STATE.lat, STATE.lng], {
+      STATE.radiusCircle = new google.maps.Circle({
+        map: STATE.map,
+        center,
         radius: STATE.radiusKm * 1000,
-        color: '#EA580C',
-        weight: 1.5,
+        strokeColor: '#EA580C',
+        strokeOpacity: 0.65,
+        strokeWeight: 1.5,
         fillColor: '#EA580C',
-        fillOpacity: 0.07
-      }).addTo(STATE.map);
+        fillOpacity: 0.07,
+        clickable: false
+      });
 
-      STATE.map.fitBounds(STATE.radiusCircle.getBounds(), { padding: [16, 16] });
+      if (STATE.radiusCircle.getBounds()) {
+        STATE.map.fitBounds(STATE.radiusCircle.getBounds());
+      }
+    }
+
+    function makePinIcon(isActive) {
+      return {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: isActive ? 15 : 13,
+        fillColor: isActive ? '#1C1917' : '#EA580C',
+        fillOpacity: 1,
+        strokeColor: '#FFFFFF',
+        strokeWeight: 2
+      };
     }
 
     function renderMapMarkers(places) {
-      if (!STATE.map) return;
-      Object.values(STATE.placeMarkers).forEach(m => STATE.map.removeLayer(m));
+      if (!STATE.map || !window.google || !window.google.maps) return;
+      Object.values(STATE.placeMarkers).forEach(m => m.setMap(null));
       STATE.placeMarkers = {};
+      if (STATE.infoWindow) STATE.infoWindow.close();
 
-      const bounds = L.latLngBounds([[STATE.lat, STATE.lng]]);
+      const bounds = new google.maps.LatLngBounds();
+      bounds.extend({ lat: STATE.lat, lng: STATE.lng });
+
       places.forEach((p, idx) => {
         if (p.lat == null || p.lng == null) return;
         const num = idx + 1;
-        const icon = L.divIcon({
-          className: `custom-food-pin ${STATE.selectedPlaceId === p.id ? 'active' : ''}`,
-          html: `<span>${num}</span>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14]
-        });
-        const marker = L.marker([p.lat, p.lng], { icon })
-          .addTo(STATE.map)
-          .bindPopup(`<strong>${num}. ${escapeHtml(p.name)}</strong><br/>★ ${p.rating || '-'} (${p.userRatingCount || 0} 則)`);
+        const pos = { lat: p.lat, lng: p.lng };
+        const isActive = STATE.selectedPlaceId === p.id;
 
-        marker.on('click', () => selectPlace(p.id, true));
+        const marker = new google.maps.Marker({
+          position: pos,
+          map: STATE.map,
+          title: p.name,
+          label: {
+            text: String(num),
+            color: '#FFFFFF',
+            fontSize: '11px',
+            fontWeight: '700'
+          },
+          icon: makePinIcon(isActive),
+          zIndex: isActive ? 500 : 100 + (places.length - idx)
+        });
+
+        marker._placeData = p;
+        marker._placeNum = num;
+        marker.addListener('click', () => {
+          openMarkerInfo(marker);
+          selectPlace(p.id, true);
+        });
+
         STATE.placeMarkers[p.id] = marker;
-        bounds.extend([p.lat, p.lng]);
+        bounds.extend(pos);
       });
 
       if (places.length > 0) {
-        STATE.map.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
+        STATE.map.fitBounds(bounds);
       } else {
         updateMapUserAndRadius();
       }
     }
 
+    function openMarkerInfo(marker) {
+      if (!STATE.infoWindow || !STATE.map) return;
+      const p = marker._placeData;
+      const num = marker._placeNum;
+      STATE.infoWindow.setContent(
+        `<div style="font-family:sans-serif;font-size:12px;line-height:1.4;max-width:200px;">
+          <strong style="color:#1C1917;">${num}. ${escapeHtml(p.name)}</strong><br/>
+          <span style="color:#B45309;font-weight:600;">★ ${p.rating || '-'}</span>
+          <span style="color:#78716C;">(${p.userRatingCount || 0} 則)</span>
+        </div>`
+      );
+      STATE.infoWindow.open(STATE.map, marker);
+    }
+
     function selectPlace(placeId, scrollToCard = false) {
       STATE.selectedPlaceId = placeId;
       Object.entries(STATE.placeMarkers).forEach(([id, marker]) => {
-        const el = marker.getElement();
-        if (el) {
-          el.classList.toggle('active', id === placeId);
-        }
+        const active = id === placeId;
+        marker.setIcon(makePinIcon(active));
+        marker.setZIndex(active ? 500 : 100);
       });
       if (scrollToCard) {
         const card = document.getElementById(`place-card-${placeId}`);
@@ -696,7 +733,9 @@
 
       try {
         await loadGoogleMapsSdk(STATE.apiKey);
-        const { Place } = await google.maps.importLibrary('places');
+        const Place = (window.google.maps.places && window.google.maps.places.Place)
+          ? window.google.maps.places.Place
+          : (await google.maps.importLibrary('places')).Place;
 
         const keyword = STATE.query.trim();
         const textQuery = keyword ? `${keyword} 餐廳美食` : '美食 餐廳';
@@ -961,7 +1000,7 @@
       saveKey(STATE.apiKey);
       document.getElementById('gate-view').classList.add('hidden');
       document.getElementById('app-view').classList.remove('hidden');
-      initLeafletMap();
+      initGoogleMap();
       detectGpsLocation(true);
       if (window.lucide) window.lucide.createIcons();
     }
@@ -971,6 +1010,7 @@
       STATE.apiKey = '';
       STATE.sdkLoaded = false;
       STATE.sdkLoadingPromise = null;
+      STATE.map = null;
       document.getElementById('api-key-input').value = '';
       document.getElementById('app-view').classList.add('hidden');
       document.getElementById('gate-view').classList.remove('hidden');
@@ -1119,8 +1159,8 @@
         const label = document.getElementById('toggle-map-label');
         mapSec.classList.toggle('hidden', !STATE.mapVisible);
         label.textContent = STATE.mapVisible ? '隱藏地圖' : '顯示地圖';
-        if (STATE.mapVisible && STATE.map) {
-          setTimeout(() => STATE.map.invalidateSize(), 100);
+        if (STATE.mapVisible && STATE.map && window.google && window.google.maps) {
+          setTimeout(() => google.maps.event.trigger(STATE.map, 'resize'), 100);
         }
       });
 
@@ -1139,8 +1179,8 @@
           selectPlace(pid, false);
           const marker = STATE.placeMarkers[pid];
           if (marker && STATE.map) {
-            STATE.map.panTo(marker.getLatLng());
-            marker.openPopup();
+            STATE.map.panTo(marker.getPosition());
+            openMarkerInfo(marker);
           }
         }
       });
