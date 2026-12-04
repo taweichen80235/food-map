@@ -35,7 +35,7 @@ h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.02em}
 #note{font-size:13px;padding:8px 14px;background:#FFF1C9;display:none}
 #list{flex:1;overflow-y:auto;padding:10px 12px 24px;display:flex;flex-direction:column;gap:8px}
 .empty{text-align:center;color:var(--muted);padding:32px 12px;line-height:1.7}
-.item{background:var(--card);border:2px solid transparent;border-radius:12px;padding:12px;display:flex;gap:10px;justify-content:space-between;align-items:center;cursor:pointer}
+.item{flex-wrap:wrap;background:var(--card);border:2px solid transparent;border-radius:12px;padding:12px;display:flex;gap:10px;justify-content:space-between;align-items:center;cursor:pointer}
 .item.sel{border-color:var(--accent)}
 .name{font-weight:700;font-size:16px;margin-bottom:6px;overflow-wrap:anywhere}
 .meta{display:flex;align-items:center;gap:10px;font-size:14px;flex-wrap:wrap}
@@ -45,10 +45,20 @@ h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.02em}
 .badge.na{background:#EFE9D5;color:#7A6A2E}
 .rate{font-weight:700}.rate b{color:var(--star)}
 .cnt,.dist{color:var(--muted)}
+.rbtn{margin-top:8px;background:none;border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--ink)}
+.revbox{flex-basis:100%;border-top:1px solid var(--line);padding-top:8px;font-size:14px;line-height:1.6}
+.rev{padding:8px 0;border-bottom:1px dashed var(--line)}.rev:last-child{border:0}
+.revh{color:var(--muted);font-size:13px}.revh b{color:var(--star)}
+.tr{display:inline-block;margin-top:4px;font-size:13px;color:var(--accent);font-weight:700}
+.hint{background:#FFF1C9;border-radius:12px;padding:12px;font-size:14px;line-height:1.7}
+.hint button{margin:6px 6px 0 0;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:14px}
 .nav{flex:none;text-decoration:none;background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:700}
 .pin{width:14px;height:14px;border-radius:50%;background:var(--ink);border:3px solid #fff;box-shadow:0 0 0 1px var(--ink)}
 .pin.sel{background:var(--accent);width:20px;height:20px}
 .me{width:16px;height:16px;border-radius:50%;background:#2F6FED;border:3px solid #fff;box-shadow:0 0 0 2px #2F6FED55}
+body.locked header,body.locked #map,body.locked #list,body.locked #note{display:none}
+#boot{display:none;padding:60px 20px;text-align:center;color:var(--muted)}
+body.locked #boot{display:block}
 #setup{position:fixed;inset:0;background:var(--paper);overflow-y:auto;padding:24px 18px calc(32px + env(safe-area-inset-bottom,0px));display:none;z-index:9}
 #setup .box{max-width:480px;margin:0 auto}
 #setup h2{font-size:24px;margin:8px 0 12px}
@@ -58,7 +68,8 @@ h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.02em}
 #err{color:#B3261E;font-weight:700;min-height:1.4em}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="boot">載入中…</div>
 <header>
   <div class="top"><h1>邊走邊吃</h1><button class="ghost" id="btnSet">設定金鑰</button></div>
   <div class="searchbar"><input id="q" type="search" placeholder="想吃什麼？例如：韓式、拉麵、咖哩" enterkeyhint="search"><button class="go" id="btnGo">搜尋</button></div>
@@ -84,7 +95,8 @@ h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.02em}
   </ol>
   <input id="keyIn" type="password" placeholder="AIza 開頭的金鑰" autocomplete="off" autocapitalize="off" spellcheck="false">
   <div id="err"></div>
-  <button class="go" id="btnSave">儲存並開始</button><button class="ghost" id="btnClear" style="color:var(--ink);border-color:var(--ink)">清除金鑰</button>
+  <button class="go" id="btnSave">儲存並開始</button><button class="ghost" id="btnClear" style="color:var(--ink);border-color:var(--ink)">清除金鑰</button> <button class="ghost" id="btnCancel" style="color:var(--ink);border-color:var(--ink);display:none">取消</button>
+  <p style="color:var(--muted);font-size:13px;margin-top:16px">沒有金鑰就無法使用本工具。金鑰只存在你的瀏覽器，費用由你自己的 Google 帳號計算。</p>
 </div></section>
 
 <script>
@@ -96,7 +108,7 @@ let map,me=null,radiusKm=1,query='',lib={},circle,meMarker,markers=[],rows=[],se
 
 function getKey(){try{return localStorage.getItem(KEY_NAME)||''}catch(e){return ''}}
 function setKey(v){try{v?localStorage.setItem(KEY_NAME,v):localStorage.removeItem(KEY_NAME)}catch(e){}}
-function showSetup(msg){$('#err').textContent=msg||'';$('#keyIn').value=getKey();$('#setup').style.display='block'}
+function showSetup(msg){$('#err').textContent=msg||'';$('#keyIn').value=getKey();$('#btnCancel').style.display=started?'inline-block':'none';$('#setup').style.display='block'}
 function note(t){const n=$('#note');n.textContent=t||'';n.style.display=t?'block':'none'}
 
 // ---- UI 初始化 ----
@@ -109,16 +121,17 @@ $('#btnGo').onclick=()=>{query=$('#q').value.trim();syncChips();run()};
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')$('#btnGo').click()});
 $('#onlyOpen').onchange=render;$('#sort').onchange=render;
 $('#btnSet').onclick=()=>showSetup();
-$('#btnClear').onclick=()=>{setKey('');$('#keyIn').value='';$('#err').textContent='已清除金鑰'};
+$('#btnClear').onclick=()=>{setKey('');location.reload()};
+$('#btnCancel').onclick=()=>{$('#setup').style.display='none'};
 $('#btnSave').onclick=()=>{const k=$('#keyIn').value.replace(/\s+/g,'');if(!k){$('#err').textContent='請先貼上金鑰';return}
   if(!/^AIza[0-9A-Za-z_-]{35}$/.test(k)){$('#err').textContent='金鑰格式看起來不對（應為 AIza 開頭、共 39 字元）。請重新完整複製。';return}
-  const changed=k!==getKey();setKey(k);if(started&&changed){location.reload();return}$('#setup').style.display='none';start()};
+  const changed=k!==getKey();setKey(k);if(started&&changed){location.reload();return}if(started){$('#setup').style.display='none';return}start()};
 
 // ---- 載入 Google Maps ----
 function loadMaps(key){return new Promise((ok,fail)=>{
   window.gm_authFailure=()=>{started=false;showSetup('金鑰無法使用：請確認已啟用兩個 API、已綁定帳單，且金鑰限制沒有擋掉這個網址。')};
   const s=document.createElement('script');
-  s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&language=zh-TW&region=TW';
+  s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&language=zh-TW';
   window.__gmReady=ok;
   s.src+='&callback=__gmReady';
   s.onerror=async()=>{
@@ -136,7 +149,7 @@ async function start(){
     lib.maps=await google.maps.importLibrary('maps');
     lib.places=await google.maps.importLibrary('places');
     lib.marker=await google.maps.importLibrary('marker');
-    started=true;
+    started=true;$('#setup').style.display='none';document.body.classList.remove('locked');
     map=new lib.maps.Map($('#map'),{center:{lat:25.0478,lng:121.517},zoom:15,mapId:'DEMO_MAP_ID',disableDefaultUI:true,zoomControl:true,gestureHandling:'greedy'});
     locate();
   }catch(e){showSetup(e.message||'載入失敗')}
@@ -185,7 +198,7 @@ async function run(){
   meMarker=new lib.marker.AdvancedMarkerElement({map,position:me,content:d,title:'你的位置'});
   try{
     const {Place}=lib.places;let res;
-    if(query)({places:res}=await Place.searchByText({textQuery:query,fields:FIELDS,includedType:'restaurant',locationBias:{center:me,radius},maxResultCount:20,language:'zh-TW',region:'tw'}));
+    if(query)({places:res}=await Place.searchByText({textQuery:query,fields:FIELDS,includedType:'restaurant',locationBias:{center:me,radius},maxResultCount:20,language:'zh-TW'}));
     else({places:res}=await Place.searchNearby({fields:FIELDS,locationRestriction:{center:me,radius},includedPrimaryTypes:['restaurant'],maxResultCount:20,language:'zh-TW'}));
     const out=[];
     for(const p of res||[]){
@@ -209,7 +222,7 @@ function render(){
   if($('#onlyOpen').checked)list=list.filter(r=>r.st[1]==='on');
   list.sort($('#sort').value==='rating'?(a,b)=>(b.rating||0)-(a.rating||0):(a,b)=>a.m-b.m);
   const box=$('#list');box.innerHTML='';
-  if(!list.length){box.innerHTML='<div class="empty">這個範圍內沒有符合的餐廳。<br>試試放大範圍或換個關鍵字。</div>';return}
+  if(!list.length){box.innerHTML='<div class="empty">這個範圍內沒有符合的餐廳。<br>試試放大範圍或換個關鍵字。</div>';addHint(box,0);return}
   list.forEach(r=>{
     const el=document.createElement('div');el.className='item';el.id='r-'+r.id;
     const left=document.createElement('div');
@@ -219,15 +232,53 @@ function render(){
     const rt=document.createElement('span');rt.className='rate';
     if(r.rating){rt.innerHTML='<b>★</b> '+r.rating.toFixed(1);const c=document.createElement('span');c.className='cnt';c.textContent=' ('+(r.count||0).toLocaleString()+')';rt.appendChild(c)}else rt.textContent='尚無評價';
     const ds=document.createElement('span');ds.className='dist';ds.textContent=r.m<1000?Math.round(r.m)+' 公尺':(r.m/1000).toFixed(1)+' 公里';
-    meta.append(bd,rt,ds);left.append(nm,meta);
+    meta.append(bd,rt,ds);
+    const rb=document.createElement('button');rb.className='rbtn';rb.textContent='看評論';
+    const rv=document.createElement('div');rv.className='revbox';rv.hidden=true;
+    rb.onclick=async e=>{e.stopPropagation();
+      if(!rv.hidden){rv.hidden=true;rb.textContent='看評論';return}
+      rv.hidden=false;rb.textContent='收起評論';
+      if(!rv.dataset.done){rv.textContent='載入評論中…';
+        try{await r.place.fetchFields({fields:['reviews']});fillReviews(rv,r.place);rv.dataset.done=1}
+        catch(err){rv.textContent='無法載入評論：'+(err.message||err)}}};
+    left.append(nm,meta,rb);
     const a=document.createElement('a');a.className='nav';a.textContent='導航';a.target='_blank';a.rel='noopener';
     a.href='https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+encodeURIComponent(r.name)+'&destination_place_id='+encodeURIComponent(r.id);
     a.onclick=e=>e.stopPropagation();
-    el.append(left,a);el.onclick=()=>select(r.id,true);box.appendChild(el);
+    el.append(left,a,rv);el.onclick=()=>select(r.id,true);box.appendChild(el);
     const pin=document.createElement('div');pin.className='pin';
     const mk=new lib.marker.AdvancedMarkerElement({map,position:r.pos,content:pin,title:r.name});
     mk.addListener('click',()=>select(r.id,false));mk._pin=pin;mk._id=r.id;markers.push(mk);
   });
+  addHint(box,list.length);
+}
+function fillReviews(box,p){
+  box.innerHTML='';const rs=(p.reviews||[]).slice(0,5);
+  if(!rs.length){box.textContent='這間店目前沒有可顯示的評論';return}
+  rs.forEach(v=>{
+    const d=document.createElement('div');d.className='rev';
+    const h=document.createElement('div');h.className='revh';
+    const who=(v.authorAttribution&&v.authorAttribution.displayName)||'';
+    h.textContent='★'.repeat(Math.round(v.rating||0))+'  '+who+'  '+(v.relativePublishTimeDescription||'');
+    const orig=v.originalText||v.text||'';
+    const t=document.createElement('div');t.textContent=v.text||v.originalText||'（此評論沒有文字）';
+    d.append(h,t);
+    if(orig){const a=document.createElement('a');a.className='tr';a.target='_blank';a.rel='noopener';a.textContent='翻譯這則評論';
+      a.href='https://translate.google.com/?sl=auto&tl=zh-TW&op=translate&text='+encodeURIComponent(orig.slice(0,1500));
+      a.onclick=e=>e.stopPropagation();d.append(a)}
+    box.appendChild(d)});
+}
+const EN={'拉麵':'ramen','壽司':'sushi','燒肉':'yakiniku','韓式':'korean','日式':'japanese','義大利麵':'pasta','火鍋':'hot pot','咖啡':'coffee','燒烤':'bbq','早午餐':'brunch','牛排':'steak','小吃':'street food'};
+function addHint(box,n){
+  if(!query||!/[\u3400-\u9fff]/.test(query)||n>=6)return;
+  const abroad=me&&!(me.lat>21.5&&me.lat<26.5&&me.lng>118&&me.lng<123);
+  const h=document.createElement('div');h.className='hint';
+  h.append((abroad?'你目前在海外，':'')+'中文關鍵字的結果不多。試試英文或當地語言再搜一次：');
+  h.appendChild(document.createElement('br'));
+  const opts=Object.keys(EN).filter(k=>query.includes(k)).map(k=>EN[k]);
+  (opts.length?opts:['restaurant']).forEach(w=>{const b=document.createElement('button');b.textContent='改搜 '+w;
+    b.onclick=()=>{query=w;$('#q').value=w;syncChips();run()};h.appendChild(b)});
+  box.appendChild(h);
 }
 function select(id,pan){
   selId=id;
