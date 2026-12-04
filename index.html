@@ -45,11 +45,6 @@ h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.02em}
 .badge.na{background:#EFE9D5;color:#7A6A2E}
 .rate{font-weight:700}.rate b{color:var(--star)}
 .cnt,.dist{color:var(--muted)}
-.rbtn{margin-top:8px;background:none;border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--ink)}
-.revbox{flex-basis:100%;border-top:1px solid var(--line);padding-top:8px;font-size:14px;line-height:1.6}
-.rev{padding:8px 0;border-bottom:1px dashed var(--line)}.rev:last-child{border:0}
-.revh{color:var(--muted);font-size:13px}.revh b{color:var(--star)}
-.tr{display:inline-block;margin-top:4px;font-size:13px;color:var(--accent);font-weight:700}
 .hint{background:#FFF1C9;border-radius:12px;padding:12px;font-size:14px;line-height:1.7}
 .hint button{margin:6px 6px 0 0;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:14px}
 .nav{flex:none;text-decoration:none;background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:700}
@@ -205,7 +200,7 @@ async function run(){
       if(p.businessStatus==='CLOSED_PERMANENTLY'||!p.location)continue;
       const pos={lat:p.location.lat(),lng:p.location.lng()},m=dist(me,pos);
       if(m>radius)continue;
-      out.push({id:p.id,name:p.displayName,pos,m,rating:p.rating,count:p.userRatingCount,place:p});
+      out.push({id:p.id,name:p.displayName,pos,m,rating:p.rating,count:p.userRatingCount,uri:p.googleMapsURI,place:p});
     }
     await Promise.all(out.map(async r=>{r.st=await status(r.place)}));
     rows=out;render();
@@ -233,40 +228,16 @@ function render(){
     if(r.rating){rt.innerHTML='<b>★</b> '+r.rating.toFixed(1);const c=document.createElement('span');c.className='cnt';c.textContent=' ('+(r.count||0).toLocaleString()+')';rt.appendChild(c)}else rt.textContent='尚無評價';
     const ds=document.createElement('span');ds.className='dist';ds.textContent=r.m<1000?Math.round(r.m)+' 公尺':(r.m/1000).toFixed(1)+' 公里';
     meta.append(bd,rt,ds);
-    const rb=document.createElement('button');rb.className='rbtn';rb.textContent='看評論';
-    const rv=document.createElement('div');rv.className='revbox';rv.hidden=true;
-    rb.onclick=async e=>{e.stopPropagation();
-      if(!rv.hidden){rv.hidden=true;rb.textContent='看評論';return}
-      rv.hidden=false;rb.textContent='收起評論';
-      if(!rv.dataset.done){rv.textContent='載入評論中…';
-        try{await r.place.fetchFields({fields:['reviews']});fillReviews(rv,r.place);rv.dataset.done=1}
-        catch(err){rv.textContent='無法載入評論：'+(err.message||err)}}};
-    left.append(nm,meta,rb);
-    const a=document.createElement('a');a.className='nav';a.textContent='導航';a.target='_blank';a.rel='noopener';
-    a.href='https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+encodeURIComponent(r.name)+'&destination_place_id='+encodeURIComponent(r.id);
+    left.append(nm,meta);
+    const a=document.createElement('a');a.className='nav';a.textContent='店家資訊';a.target='_blank';a.rel='noopener';
+    a.href=r.uri||('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.name)+'&query_place_id='+encodeURIComponent(r.id));
     a.onclick=e=>e.stopPropagation();
-    el.append(left,a,rv);el.onclick=()=>select(r.id,true);box.appendChild(el);
+    el.append(left,a);el.onclick=()=>select(r.id,true);box.appendChild(el);
     const pin=document.createElement('div');pin.className='pin';
     const mk=new lib.marker.AdvancedMarkerElement({map,position:r.pos,content:pin,title:r.name});
     mk.addListener('click',()=>select(r.id,false));mk._pin=pin;mk._id=r.id;markers.push(mk);
   });
   addHint(box,list.length);
-}
-function fillReviews(box,p){
-  box.innerHTML='';const rs=(p.reviews||[]).slice(0,5);
-  if(!rs.length){box.textContent='這間店目前沒有可顯示的評論';return}
-  rs.forEach(v=>{
-    const d=document.createElement('div');d.className='rev';
-    const h=document.createElement('div');h.className='revh';
-    const who=(v.authorAttribution&&v.authorAttribution.displayName)||'';
-    h.textContent='★'.repeat(Math.round(v.rating||0))+'  '+who+'  '+(v.relativePublishTimeDescription||'');
-    const orig=v.originalText||v.text||'';
-    const t=document.createElement('div');t.textContent=v.text||v.originalText||'（此評論沒有文字）';
-    d.append(h,t);
-    if(orig){const a=document.createElement('a');a.className='tr';a.target='_blank';a.rel='noopener';a.textContent='翻譯這則評論';
-      a.href='https://translate.google.com/?sl=auto&tl=zh-TW&op=translate&text='+encodeURIComponent(orig.slice(0,1500));
-      a.onclick=e=>e.stopPropagation();d.append(a)}
-    box.appendChild(d)});
 }
 const EN={'拉麵':'ramen','壽司':'sushi','燒肉':'yakiniku','韓式':'korean','日式':'japanese','義大利麵':'pasta','火鍋':'hot pot','咖啡':'coffee','燒烤':'bbq','早午餐':'brunch','牛排':'steak','小吃':'street food'};
 function addHint(box,n){
