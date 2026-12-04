@@ -119,7 +119,8 @@ function loadMaps(key){return new Promise((ok,fail)=>{
   window.gm_authFailure=()=>{started=false;showSetup('金鑰無法使用：請確認已啟用兩個 API、已綁定帳單，且金鑰限制沒有擋掉這個網址。')};
   const s=document.createElement('script');
   s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&language=zh-TW&region=TW';
-  s.onload=ok;
+  window.__gmReady=ok;
+  s.src+='&callback=__gmReady';
   s.onerror=async()=>{
     let d='無法載入 Google 地圖程式。（金鑰長度 '+key.length+' 字元，一般是 39）';
     try{await fetch('https://maps.googleapis.com/maps/api/js?key=x',{mode:'no-cors'});d+=' 網路可以連到 Google，請檢查金鑰是否完整複製，或關閉瀏覽器擴充功能後再試。'}
