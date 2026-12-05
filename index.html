@@ -72,6 +72,7 @@ body.locked #boot{display:block}
   <div class="opts">
     <div class="seg" id="seg" role="group" aria-label="搜尋範圍"></div>
     <label><input type="checkbox" id="onlyOpen">只看營業中</label>
+    <label><input type="checkbox" id="avoid">避雷（4★以上・100則評論以上）</label>
     <select id="sort" aria-label="排序"><option value="distance">距離近到遠</option><option value="rating">評價高到低</option></select>
   </div>
 </header>
@@ -114,7 +115,9 @@ function syncChips(){document.querySelectorAll('.chip').forEach(c=>c.classList.t
   b.onclick=()=>{radiusKm=k;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('active',+x.dataset.k===k));run()};$('#seg').appendChild(b)});
 $('#btnGo').onclick=()=>{query=$('#q').value.trim();syncChips();run()};
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')$('#btnGo').click()});
-$('#onlyOpen').onchange=render;$('#sort').onchange=render;
+$('#onlyOpen').onchange=render;
+const refetch=()=>{if(needPop()&&!popLoaded)run();else render()};
+$('#sort').onchange=refetch;$('#avoid').onchange=refetch;
 $('#btnSet').onclick=()=>showSetup();
 $('#btnClear').onclick=()=>{setKey('');location.reload()};
 $('#btnCancel').onclick=()=>{$('#setup').style.display='none'};
@@ -181,6 +184,25 @@ async function status(p){
   if(o===false)return['已打烊','off'];
   return['未提供營業時間','na'];
 }
+const FOOD=['restaurant','cafe','coffee_shop','bakery','meal_takeaway','fast_food_restaurant','ice_cream_shop','sandwich_shop'];
+const TYPE={'韓式':'korean_restaurant','燒肉':'barbecue_restaurant','壽司':'sushi_restaurant','日式':'japanese_restaurant','義大利麵':'italian_restaurant','咖啡':'cafe'};
+let popLoaded=false;
+const needPop=()=>$('#sort').value==='rating'||$('#avoid').checked;
+async function fetchPlaces(center,radius,pop){
+  const {Place}=lib.places,base={fields:FIELDS,language:'zh-TW',maxResultCount:20},calls=[];
+  if(query){
+    const text=(rank,type)=>Place.searchByText({...base,textQuery:query,locationBias:{center,radius},rankPreference:rank,...(type?{includedType:type}:{})});
+    const safe=rank=>text(rank,TYPE[query]).catch(()=>text(rank,null));
+    calls.push(safe('DISTANCE'));if(pop)calls.push(safe('RELEVANCE'));
+  }else{
+    const near=(rank,types)=>Place.searchNearby({...base,locationRestriction:{center,radius},includedTypes:types,rankPreference:rank});
+    const safe=rank=>near(rank,FOOD).catch(()=>near(rank,['restaurant','cafe','bakery']));
+    calls.push(safe('DISTANCE'));if(pop)calls.push(safe('POPULARITY'));
+  }
+  const seen=new Map();
+  (await Promise.all(calls)).forEach(r=>(r.places||[]).forEach(p=>{if(!seen.has(p.id))seen.set(p.id,p)}));
+  return [...seen.values()];
+}
 async function run(){
   if(!me||!started)return;
   const radius=radiusKm*1000;selId=null;
@@ -192,11 +214,9 @@ async function run(){
   const d=document.createElement('div');d.className='me';
   meMarker=new lib.marker.AdvancedMarkerElement({map,position:me,content:d,title:'你的位置'});
   try{
-    const {Place}=lib.places;let res;
-    if(query)({places:res}=await Place.searchByText({textQuery:query,fields:FIELDS,includedType:'restaurant',locationBias:{center:me,radius},maxResultCount:20,language:'zh-TW'}));
-    else({places:res}=await Place.searchNearby({fields:FIELDS,locationRestriction:{center:me,radius},includedPrimaryTypes:['restaurant'],maxResultCount:20,language:'zh-TW'}));
+    const res=await fetchPlaces(me,radius,needPop());popLoaded=needPop();
     const out=[];
-    for(const p of res||[]){
+    for(const p of res){
       if(p.businessStatus==='CLOSED_PERMANENTLY'||!p.location)continue;
       const pos={lat:p.location.lat(),lng:p.location.lng()},m=dist(me,pos);
       if(m>radius)continue;
@@ -215,9 +235,10 @@ function render(){
   markers.forEach(m=>m.map=null);markers=[];
   let list=rows.slice();
   if($('#onlyOpen').checked)list=list.filter(r=>r.st[1]==='on');
-  list.sort($('#sort').value==='rating'?(a,b)=>(b.rating||0)-(a.rating||0):(a,b)=>a.m-b.m);
+  if($('#avoid').checked)list=list.filter(r=>r.rating>=4&&(r.count||0)>=100);
+  list.sort($('#sort').value==='rating'?(a,b)=>(b.rating||0)-(a.rating||0)||(b.count||0)-(a.count||0):(a,b)=>a.m-b.m);
   const box=$('#list');box.innerHTML='';
-  if(!list.length){box.innerHTML='<div class="empty">這個範圍內沒有符合的餐廳。<br>試試放大範圍或換個關鍵字。</div>';addHint(box,0);return}
+  if(!list.length){box.innerHTML='<div class="empty">'+($('#avoid').checked?'沒有符合避雷條件的店（4★以上且 100 則評論以上）。<br>試試放大範圍，或關閉避雷開關。':'這個範圍內沒有符合的店。<br>試試放大範圍或換個關鍵字。')+'</div>';addHint(box,rows.length);return}
   list.forEach(r=>{
     const el=document.createElement('div');el.className='item';el.id='r-'+r.id;
     const left=document.createElement('div');
@@ -237,7 +258,7 @@ function render(){
     const mk=new lib.marker.AdvancedMarkerElement({map,position:r.pos,content:pin,title:r.name});
     mk.addListener('click',()=>select(r.id,false));mk._pin=pin;mk._id=r.id;markers.push(mk);
   });
-  addHint(box,list.length);
+  addHint(box,rows.length);
 }
 const EN={'拉麵':'ramen','壽司':'sushi','燒肉':'yakiniku','韓式':'korean','日式':'japanese','義大利麵':'pasta','火鍋':'hot pot','咖啡':'coffee','燒烤':'bbq','早午餐':'brunch','牛排':'steak','小吃':'street food'};
 function addHint(box,n){
