@@ -37,6 +37,8 @@ h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.02em}
 .empty{text-align:center;color:var(--muted);padding:32px 12px;line-height:1.7}
 .item{flex-wrap:wrap;background:var(--card);border:2px solid transparent;border-radius:12px;padding:12px;display:flex;gap:10px;justify-content:space-between;align-items:center;cursor:pointer}
 .item.sel{border-color:var(--accent)}
+.addr{color:var(--muted);font-size:13px;margin:-2px 0 6px;overflow-wrap:anywhere}
+.foot{text-align:center;color:var(--muted);font-size:12px;padding:6px}
 .name{font-weight:700;font-size:16px;margin-bottom:6px;overflow-wrap:anywhere}
 .meta{display:flex;align-items:center;gap:10px;font-size:14px;flex-wrap:wrap}
 .badge{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px}
@@ -98,7 +100,7 @@ body.locked #boot{display:block}
 <script>
 const KEY_NAME='foodmap_key';
 const TAGS=['全部','韓式','燒肉','壽司','日式','義大利麵','火鍋','咖啡'];
-const FIELDS=['displayName','location','rating','userRatingCount','regularOpeningHours','utcOffsetMinutes','businessStatus','googleMapsURI'];
+const FIELDS=['displayName','location','rating','userRatingCount','regularOpeningHours','utcOffsetMinutes','businessStatus','googleMapsURI','formattedAddress','primaryType'];
 const $=s=>document.querySelector(s);
 let map,me=null,radiusKm=1,query='',lib={},circle,meMarker,markers=[],rows=[],selId=null,started=false;
 
@@ -203,6 +205,10 @@ async function fetchPlaces(center,radius,pop){
   (await Promise.all(calls)).forEach(r=>(r.places||[]).forEach(p=>{if(!seen.has(p.id))seen.set(p.id,p)}));
   return [...seen.values()];
 }
+const FOOD_SET=new Set(['cafe','coffee_shop','coffee_stand','coffee_roastery','bakery','meal_takeaway','ice_cream_shop','sandwich_shop','dessert_shop','juice_shop','donut_shop','bagel_shop','tea_house','steak_house','diner','deli','cafeteria','food_court','confectionery','chocolate_shop']);
+const isFood=t=>!!t&&(/_restaurant$/.test(t)||t==='restaurant'||FOOD_SET.has(t));
+function hasHours(p){const h=p.regularOpeningHours;return !!h&&((h.periods&&h.periods.length>0)||(h.weekdayDescriptions&&h.weekdayDescriptions.length>0))}
+let hiddenN=0;
 async function run(){
   if(!me||!started)return;
   const radius=radiusKm*1000;selId=null;
@@ -215,15 +221,17 @@ async function run(){
   meMarker=new lib.marker.AdvancedMarkerElement({map,position:me,content:d,title:'你的位置'});
   try{
     const res=await fetchPlaces(me,radius,needPop());popLoaded=needPop();
-    const out=[];
+    const out=[];let hidden=0;
     for(const p of res){
-      if(p.businessStatus==='CLOSED_PERMANENTLY'||!p.location)continue;
+      if(p.businessStatus==='CLOSED_PERMANENTLY'||p.businessStatus==='CLOSED_TEMPORARILY'||!p.location)continue;
+      if(!isFood(p.primaryType))continue;
+      if(!p.formattedAddress||!hasHours(p)){hidden++;continue}
       const pos={lat:p.location.lat(),lng:p.location.lng()},m=dist(me,pos);
       if(m>radius)continue;
-      out.push({id:p.id,name:p.displayName,pos,m,rating:p.rating,count:p.userRatingCount,uri:p.googleMapsURI,place:p});
+      out.push({id:p.id,name:p.displayName,pos,m,rating:p.rating,count:p.userRatingCount,uri:p.googleMapsURI,addr:p.formattedAddress,place:p});
     }
     await Promise.all(out.map(async r=>{r.st=await status(r.place)}));
-    rows=out;render();
+    rows=out;hiddenN=hidden;render();
   }catch(e){
     $('#list').innerHTML='';const x=document.createElement('div');x.className='empty';
     x.textContent='搜尋失敗：'+(e.message||e)+'。請確認 Places API (New) 已啟用。';$('#list').appendChild(x);
@@ -238,7 +246,7 @@ function render(){
   if($('#avoid').checked)list=list.filter(r=>r.rating>=4&&(r.count||0)>=100);
   list.sort($('#sort').value==='rating'?(a,b)=>(b.rating||0)-(a.rating||0)||(b.count||0)-(a.count||0):(a,b)=>a.m-b.m);
   const box=$('#list');box.innerHTML='';
-  if(!list.length){box.innerHTML='<div class="empty">'+($('#avoid').checked?'沒有符合避雷條件的店（4★以上且 100 則評論以上）。<br>試試放大範圍，或關閉避雷開關。':'這個範圍內沒有符合的店。<br>試試放大範圍或換個關鍵字。')+'</div>';addHint(box,rows.length);return}
+  if(!list.length){box.innerHTML='<div class="empty">'+($('#avoid').checked?'沒有符合避雷條件的店（4★以上且 100 則評論以上）。<br>試試放大範圍，或關閉避雷開關。':'這個範圍內沒有符合的店。<br>試試放大範圍或換個關鍵字。')+'</div>';foot(box);addHint(box,rows.length);return}
   list.forEach(r=>{
     const el=document.createElement('div');el.className='item';el.id='r-'+r.id;
     const left=document.createElement('div');
@@ -249,7 +257,8 @@ function render(){
     if(r.rating){rt.innerHTML='<b>★</b> '+r.rating.toFixed(1);const c=document.createElement('span');c.className='cnt';c.textContent=' ('+(r.count||0).toLocaleString()+')';rt.appendChild(c)}else rt.textContent='尚無評價';
     const ds=document.createElement('span');ds.className='dist';ds.textContent=r.m<1000?Math.round(r.m)+' 公尺':(r.m/1000).toFixed(1)+' 公里';
     meta.append(bd,rt,ds);
-    left.append(nm,meta);
+    const ad=document.createElement('div');ad.className='addr';ad.textContent=r.addr||'';
+    left.append(nm,ad,meta);
     const a=document.createElement('a');a.className='nav';a.textContent='店家資訊';a.target='_blank';a.rel='noopener';
     a.href=r.uri||('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.name)+'&query_place_id='+encodeURIComponent(r.id));
     a.onclick=e=>e.stopPropagation();
@@ -258,9 +267,10 @@ function render(){
     const mk=new lib.marker.AdvancedMarkerElement({map,position:r.pos,content:pin,title:r.name});
     mk.addListener('click',()=>select(r.id,false));mk._pin=pin;mk._id=r.id;markers.push(mk);
   });
-  addHint(box,rows.length);
+  foot(box);addHint(box,rows.length);
 }
 const EN={'拉麵':'ramen','壽司':'sushi','燒肉':'yakiniku','韓式':'korean','日式':'japanese','義大利麵':'pasta','火鍋':'hot pot','咖啡':'coffee','燒烤':'bbq','早午餐':'brunch','牛排':'steak','小吃':'street food'};
+function foot(box){if(!hiddenN)return;const d=document.createElement('div');d.className='foot';d.textContent='已隱藏 '+hiddenN+' 間缺少地址或營業時間的店';box.appendChild(d)}
 function addHint(box,n){
   if(!query||!/[\u3400-\u9fff]/.test(query)||n>=6)return;
   const abroad=me&&!(me.lat>21.5&&me.lat<26.5&&me.lng>118&&me.lng<123);
